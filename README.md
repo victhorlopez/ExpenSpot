@@ -8,7 +8,7 @@ Static personal expense tracker (React + TypeScript), built with a hexagonal arc
 npm install
 npm run dev     # http://localhost:5173
 npm test
-npm run build   # output in dist/, served at /expenspot/
+npm run build   # output in dist/, served at /ExpenSpot/
 ```
 
 ## Architecture
