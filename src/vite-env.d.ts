@@ -1,0 +1,8 @@
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  /** OAuth client id (Web application) from Google Cloud Console. Unset = local-only build. */
+  readonly VITE_GOOGLE_CLIENT_ID?: string;
+  /** Deployment id of the comdirect relay Apps Script (API executable). Unset = no comdirect pull. */
+  readonly VITE_COMDIRECT_SCRIPT_ID?: string;
+}

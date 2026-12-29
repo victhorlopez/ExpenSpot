@@ -1,0 +1,206 @@
+// Composition root: the only place that knows which adapter implements which port.
+import { ComdirectConnector } from '../adapters/out/comdirect/ComdirectConnector';
+import { appsScriptRelay } from '../adapters/out/google/AppsScriptRelay';
+import type { GoogleSession } from '../adapters/out/google/GoogleAuth';
+import { SheetsClient } from '../adapters/out/google/SheetsClient';
+import { SheetsRecordStore } from '../adapters/out/google/SheetsRecordStore';
+import { RandomIdGenerator } from '../adapters/out/ids/RandomIdGenerator';
+import { LocalStorageRecordStore } from '../adapters/out/local/LocalStorageRecordStore';
+import { InMemoryImageStore } from '../adapters/out/memory/InMemoryImageStore';
+import { InMemoryRecordStore } from '../adapters/out/memory/InMemoryRecordStore';
+import { StaticCategoryRepository } from '../adapters/out/memory/StaticCategoryRepository';
+import { TesseractReceiptParser } from '../adapters/out/ocr/TesseractReceiptParser';
+import type {
+  AnalyticsUseCases,
+  BankImportUseCases,
+  CategoryAlertUseCases,
+  CategoryRuleUseCases,
+  ExpenseUseCases,
+  ReceiptUseCases,
+} from '../application/ports/in';
+import type {
+  BankConnector,
+  BankSyncRepository,
+  BankTransactionRepository,
+  CategoryAlertRepository,
+  CategoryRuleRepository,
+  CustomCategoryRepository,
+  ExpenseRepository,
+  ReceiptCorrectionRepository,
+  ReceiptLineRepository,
+} from '../application/ports/out';
+import { AnalyticsService } from '../application/services/AnalyticsService';
+import { CategoryAlertService } from '../application/services/CategoryAlertService';
+import { CategoryRuleService } from '../application/services/CategoryRuleService';
+import { BankImportService } from '../application/services/BankImportService';
+import { ExpenseService } from '../application/services/ExpenseService';
+import { ReceiptService } from '../application/services/ReceiptService';
+import { ExpensesSource } from '../application/sources/ExpensesSource';
+import { ShoppingSource } from '../application/sources/ShoppingSource';
+import { DEFAULT_PRODUCT_CATEGORIES } from '../domain/productCategory';
+import { demoData } from './demoData';
+
+export interface AppServices {
+  expenses: ExpenseUseCases;
+  receipts: ReceiptUseCases;
+  banks: BankImportUseCases;
+  analytics: AnalyticsUseCases;
+  rules: CategoryRuleUseCases;
+  alerts: CategoryAlertUseCases;
+  /** True when showing generated sample data that is never saved. */
+  demo: boolean;
+  /** Link to the Google spreadsheet holding the data, when signed in. */
+  sheetUrl?: string;
+}
+
+export interface Stores {
+  expenses: ExpenseRepository;
+  lines: ReceiptLineRepository;
+  corrections: ReceiptCorrectionRepository;
+  bankSync: BankSyncRepository;
+  bankTransactions: BankTransactionRepository;
+  categories: CustomCategoryRepository;
+  rules: CategoryRuleRepository;
+  alerts: CategoryAlertRepository;
+}
+
+/** What signing in with Google provides: Sheets-backed stores plus the token for the comdirect relay. */
+export interface GoogleData {
+  stores: Stores;
+  sheetUrl: string;
+  accessToken: string;
+}
+
+const localStores = (profile: string): Stores => ({
+  expenses: new LocalStorageRecordStore(`expenspot:${profile}:expenses`),
+  lines: new LocalStorageRecordStore(`expenspot:${profile}:receipt-lines`),
+  corrections: new LocalStorageRecordStore(`expenspot:${profile}:receipt-corrections`),
+  bankSync: new LocalStorageRecordStore(`expenspot:${profile}:bank-sync`),
+  bankTransactions: new LocalStorageRecordStore(`expenspot:${profile}:bank-transactions`),
+  categories: new LocalStorageRecordStore(`expenspot:${profile}:categories`),
+  rules: new LocalStorageRecordStore(`expenspot:${profile}:category-rules`),
+  alerts: new LocalStorageRecordStore(`expenspot:${profile}:category-alerts`),
+});
+
+const demoStores = (): Stores => {
+  const { expenses, lines } = demoData(new Date());
+  return {
+    expenses: new InMemoryRecordStore(expenses),
+    lines: new InMemoryRecordStore(lines),
+    corrections: new InMemoryRecordStore(),
+    bankSync: new InMemoryRecordStore(),
+    bankTransactions: new InMemoryRecordStore(),
+    categories: new InMemoryRecordStore(),
+    rules: new InMemoryRecordStore(),
+    alerts: new InMemoryRecordStore(),
+  };
+};
+
+const TABS = {
+  expenses: 'Expenses',
+  lines: 'ReceiptLines',
+  corrections: 'ReceiptCorrections',
+  bankSync: 'BankSync',
+  bankTransactions: 'BankTransactions',
+  categories: 'Categories',
+  rules: 'CategoryRules',
+  alerts: 'CategoryAlerts',
+} as const;
+const PROFILE_TAB = 'Profile';
+
+/**
+ * Opens (or creates) the user's ExpenSpot spreadsheet and returns stores backed by it.
+ * The first time, anything saved locally before signing in is copied up.
+ */
+export const openGoogleStores = async (
+  session: GoogleSession,
+  profile = 'personal',
+): Promise<GoogleData> => {
+  const names = Object.values(TABS);
+  const sheets = await SheetsClient.open(session.accessToken, session.user.email, [PROFILE_TAB, ...names]);
+  const data = await sheets.readTabs([PROFILE_TAB, ...names]);
+  const stores: Stores = {
+    expenses: new SheetsRecordStore(sheets, TABS.expenses, data[TABS.expenses]),
+    lines: new SheetsRecordStore(sheets, TABS.lines, data[TABS.lines]),
+    corrections: new SheetsRecordStore(sheets, TABS.corrections, data[TABS.corrections]),
+    bankSync: new SheetsRecordStore(sheets, TABS.bankSync, data[TABS.bankSync]),
+    bankTransactions: new SheetsRecordStore(sheets, TABS.bankTransactions, data[TABS.bankTransactions]),
+    categories: new SheetsRecordStore(sheets, TABS.categories, data[TABS.categories]),
+    rules: new SheetsRecordStore(sheets, TABS.rules, data[TABS.rules]),
+    alerts: new SheetsRecordStore(sheets, TABS.alerts, data[TABS.alerts]),
+  };
+
+  const sheetIsEmpty = names.every((t) => data[t].length <= 1);
+  if (sheetIsEmpty) {
+    const local = localStores(profile);
+    for (const k of Object.keys(TABS) as (keyof Stores)[]) {
+      const records = await local[k].list();
+      // Each store only accepts its own record type; the loop pairs them by key.
+      if (records.length) await (stores[k] as Stores['expenses']).saveMany(records as never);
+    }
+  }
+
+  await sheets.writeTab(PROFILE_TAB, profileRows(session, data[PROFILE_TAB]));
+  return { stores, sheetUrl: sheets.url, accessToken: session.accessToken };
+};
+
+/** Key/value rows describing the account; firstSignIn is kept from the existing tab. */
+const profileRows = (session: GoogleSession, existing: readonly (readonly unknown[])[]) => {
+  const previous = new Map(existing.map((r) => [String(r[0]), r[1]]));
+  const now = new Date().toISOString();
+  return [
+    ['field', 'value'],
+    ['email', session.user.email],
+    ['name', session.user.name],
+    ['picture', session.user.picture ?? ''],
+    ['firstSignIn', String(previous.get('firstSignIn') ?? now)],
+    ['lastSignIn', now],
+  ];
+};
+
+export const createServices = ({
+  profile = 'personal',
+  demo = false,
+  google,
+}: { profile?: string; demo?: boolean; google?: GoogleData } = {}): AppServices => {
+  const stores = demo ? demoStores() : (google?.stores ?? localStores(profile));
+  const categories = new StaticCategoryRepository(undefined, stores.categories);
+  const productCategories = new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES);
+  const ids = new RandomIdGenerator();
+  const bankConnectors: BankConnector[] = [];
+  // comdirect pulls need the Apps Script relay, which runs with the Google sign-in.
+  const comdirectScript = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
+  if (!demo && google && comdirectScript)
+    bankConnectors.push(new ComdirectConnector(appsScriptRelay(google.accessToken, comdirectScript)));
+
+  return {
+    expenses: new ExpenseService(stores.expenses, categories, ids, stores.rules),
+    rules: new CategoryRuleService({ rules: stores.rules, categories, expenses: stores.expenses, ids }),
+    alerts: new CategoryAlertService({ alerts: stores.alerts, categories, expenses: stores.expenses, ids }),
+    receipts: new ReceiptService({
+      parser: new TesseractReceiptParser(),
+      images: new InMemoryImageStore(),
+      expenses: stores.expenses,
+      lines: stores.lines,
+      corrections: stores.corrections,
+      categories,
+      rules: stores.rules,
+      productCategories,
+      ids,
+    }),
+    banks: new BankImportService(bankConnectors, {
+      expenses: stores.expenses,
+      sync: stores.bankSync,
+      raw: stores.bankTransactions,
+      categories,
+      rules: stores.rules,
+      ids,
+    }),
+    analytics: new AnalyticsService([
+      new ExpensesSource(stores.expenses, categories),
+      new ShoppingSource(stores.lines, productCategories),
+    ]),
+    demo,
+    sheetUrl: demo ? undefined : google?.sheetUrl,
+  };
+};

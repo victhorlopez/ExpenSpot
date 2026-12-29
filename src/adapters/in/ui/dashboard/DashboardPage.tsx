@@ -1,0 +1,99 @@
+import { Banner, Button, Card } from '@kit';
+import { Link } from 'react-router';
+import type { DashboardModel } from '../../../../application/ports/in';
+import { PeriodPicker } from '../common/PeriodPicker';
+import { useAsync } from '../common/useAsync';
+import { periodQuery, usePeriod } from '../common/usePeriod';
+import { useServices } from '../ServicesContext';
+import { CategoryBreakdown } from './CategoryBreakdown';
+import { KpiTiles } from './KpiTiles';
+import { RankedList } from './RankedList';
+import { TrendChart } from './TrendChart';
+
+/** Where a click on a category leads, per source. Add an entry when adding a source with its own list page. */
+const DRILL_DOWN: Record<string, { path: string; label: string }> = {
+  expenses: { path: '/transactions', label: 'See all transactions' },
+  shopping: { path: '/shopping/receipts', label: 'See all receipts' },
+};
+
+/**
+ * One page for every source. It renders only what the model contains, so the
+ * Overview and Shopping dashboards differ by data alone.
+ */
+export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
+  const { analytics } = useServices();
+  const [p, setP] = usePeriod();
+  const [state, retry] = useAsync(() => analytics.dashboard(sourceId, p), [analytics, sourceId, p.from, p.to]);
+  const model = state.data;
+  const drill = DRILL_DOWN[sourceId];
+  const drillHref = (category?: string) =>
+    drill ? `${drill.path}${periodQuery(p, category ? { category } : {})}` : undefined;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <h1>{model?.source.title ?? analytics.sources().find((s) => s.id === sourceId)?.title}</h1>
+        <PeriodPicker value={p} onChange={setP} />
+      </div>
+
+      {state.status === 'error' && (
+        <Banner tone="error">
+          Could not load data: {state.error.message}
+          <Button variant="text" size="sm" onClick={retry}>Retry</Button>
+        </Banner>
+      )}
+      {!model && state.status === 'loading' && <Card><span className="muted">Loading…</span></Card>}
+
+      {model && !model.hasAnyData && <EmptyState sourceId={sourceId} />}
+
+      {model && model.hasAnyData && (
+        <div className={`dashboard ${state.status === 'loading' ? 'is-loading' : ''}`} aria-busy={state.status === 'loading'}>
+          <KpiTiles model={model} />
+          {model.kpis.itemCount === 0 ? (
+            <Card><span className="muted">Nothing recorded in this period.</span></Card>
+          ) : (
+            <>
+              <CategoryBreakdown model={model} hrefFor={drill ? drillHref : undefined} />
+              <TrendChart model={model} />
+              <div className="grid-2">
+                <RankedList
+                  title={model.source.itemNoun === 'product' ? 'Top products' : 'Biggest items'}
+                  entries={model.topLabels}
+                />
+                {model.merchantCount > 1 && (
+                  <RankedList title={sourceId === 'shopping' ? 'By store' : 'Top merchants'} entries={model.topMerchants} />
+                )}
+              </div>
+              {drill && (
+                <p>
+                  <Link to={drillHref()!}>{drill.label} →</Link>
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const EmptyState = ({ sourceId }: { sourceId: string }) => {
+  const shopping = sourceId === 'shopping';
+  return (
+    <Card>
+      <div className="empty">
+        <h2>{shopping ? 'No tickets scanned yet' : 'No expenses yet'}</h2>
+        <p className="muted">
+          {shopping
+            ? 'Scan a supermarket ticket to see what you spend on groceries, product by product.'
+            : 'Add your first expense, or try the app with demo data from the menu.'}
+        </p>
+        <Button asChild>
+          <Link to={shopping ? '/shopping/scan' : '/transactions'}>{shopping ? 'Scan a ticket' : 'Add an expense'}</Link>
+        </Button>
+      </div>
+    </Card>
+  );
+};
+
+export type { DashboardModel };

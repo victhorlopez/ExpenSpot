@@ -1,0 +1,59 @@
+import type { Money } from './money';
+
+/** One line of a ticket, as parsed and then reviewed by the user. */
+export interface ReceiptLine {
+  readonly description: string;
+  /** Positive for a purchase, negative for discounts and deposit returns. */
+  readonly amount: Money;
+  readonly quantity?: number;
+  readonly productCategoryId?: string;
+  /** The text exactly as OCR read it; used to learn from the user's corrections. */
+  readonly ocrText?: string;
+}
+
+/** Result of parsing a supermarket ticket, before the user confirms it. */
+export interface ParsedReceipt {
+  readonly merchant?: string;
+  readonly date?: string;
+  readonly total?: Money;
+  readonly lines: readonly ReceiptLine[];
+  readonly rawText: string;
+}
+
+/**
+ * A saved ticket line. Stored as its own flat record (not nested in the expense)
+ * so it maps 1:1 to a spreadsheet row.
+ */
+export interface ReceiptLineRecord {
+  readonly id: string;
+  readonly expenseId: string;
+  /** ISO date of the ticket, denormalised so lines can be filtered by period alone. */
+  readonly date: string;
+  readonly merchant: string;
+  readonly lineNo: number;
+  readonly description: string;
+  readonly amountCents: number;
+  readonly currency: string;
+  readonly quantity?: number;
+  readonly productCategoryId: string;
+  readonly ocrText?: string;
+}
+
+/** "When this store prints this text, it means this product in this category." */
+export interface ReceiptCorrection {
+  /** `${merchantKey}|${ocrKey}`, see correctionId(). */
+  readonly id: string;
+  readonly merchant: string;
+  readonly ocrText: string;
+  readonly description: string;
+  readonly productCategoryId: string;
+}
+
+const normalise = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+export const correctionId = (merchant: string, ocrText: string): string =>
+  `${normalise(merchant)}|${normalise(ocrText)}`;
+
+/** Sum of the lines; compared against the printed total to flag OCR mistakes. */
+export const linesTotalCents = (lines: readonly ReceiptLine[]): number =>
+  lines.reduce((s, l) => s + l.amount.cents, 0);
