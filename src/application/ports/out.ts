@@ -15,6 +15,8 @@ export interface RecordStore<T extends { readonly id: string }> {
   save(record: T): Promise<void>;
   saveMany(records: T[]): Promise<void>;
   remove(id: string): Promise<void>;
+  /** One write for many removals (a whole ticket's lines). */
+  removeMany(ids: readonly string[]): Promise<void>;
 }
 
 export type ExpenseRepository = RecordStore<Expense>;

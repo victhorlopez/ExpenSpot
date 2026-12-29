@@ -7,6 +7,7 @@ import type { Expense } from '../../domain/expense';
 import type { Period } from '../../domain/period';
 import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptLineRecord } from '../../domain/receipt';
+import type { MatchResult } from '../../domain/receiptMatch';
 import type { BankCredentials, BankImportInput, TanHandler } from './out';
 
 export interface NewExpenseInput {
@@ -66,11 +67,43 @@ export interface CategoryAlertUseCases {
   remove(id: string): Promise<void>;
 }
 
+export interface LinkCandidate {
+  readonly booking: Expense;
+  /** Same amount as the ticket: almost certainly the payment for it. */
+  readonly sameAmount: boolean;
+  /** Booking minus ticket: negative when the bank took more than the ticket says. */
+  readonly differenceCents: number;
+}
+
+export interface ConfirmOptions {
+  /** Category for the ticket's own expense; auto-classified when omitted. */
+  categoryId?: string;
+  /** Attach the lines to this bank booking instead of creating an expense. */
+  linkTo?: string;
+}
+
 export interface ReceiptUseCases {
   /** Reads a photo and pre-fills categories; nothing is saved until confirm(). */
   scan(image: Blob): Promise<ParsedReceipt>;
   /** Saves the ticket as one expense plus one record per line, and learns from edits. */
-  confirm(image: Blob, receipt: ParsedReceipt, categoryId?: string): Promise<Expense>;
+  confirm(image: Blob, receipt: ParsedReceipt, options?: ConfirmOptions): Promise<Expense>;
+  /** The bank booking this ticket was probably paid with, among those not linked yet. */
+  findBooking(receipt: ParsedReceipt): Promise<MatchResult<Expense>>;
+  /** The expense each saved ticket belongs to: a bank booking when linked, else its own. */
+  ticketExpenses(): Promise<Expense[]>;
+  /**
+   * Unlinked bank payments in a month (YYYY-MM) to link a ticket to by hand:
+   * same amount first, then the closest amounts; ties go to the store's name, then the nearest date.
+   */
+  linkCandidates(ticketExpenseId: string, month: string): Promise<LinkCandidate[]>;
+  /** Moves a ticket's lines onto a bank booking and removes the ticket's own expense. */
+  link(ticketExpenseId: string, bookingId: string): Promise<Expense>;
+  /** Splits a ticket off its bank booking again, as its own receipt expense. */
+  unlink(bookingId: string): Promise<Expense>;
+  /** Fixes the purchase date of a saved ticket (its lines, and its own expense when not linked). */
+  setTicketDate(expenseId: string, date: string): Promise<void>;
+  /** Deletes a saved ticket's lines; its own expense too, but never a bank booking it is linked to. */
+  deleteTicket(expenseId: string): Promise<void>;
   lines(expenseId?: string): Promise<ReceiptLineRecord[]>;
   recategorizeLine(lineId: string, productCategoryId: string): Promise<ReceiptLineRecord>;
   productCategories(): Promise<Category[]>;
@@ -87,6 +120,8 @@ export interface ReceiptUseCases {
 export interface ImportResult {
   imported: number;
   skippedDuplicates: number;
+  /** Of the imported, how many were paired with a ticket already saved (counted once). */
+  matchedTickets: number;
 }
 
 export interface BankSyncStatus {
@@ -129,6 +164,17 @@ export interface DashboardModel extends Analytics {
   readonly categories: readonly Category[];
   /** Whether the source has any data at all (to tell "empty period" from "no data yet"). */
   readonly hasAnyData: boolean;
+  /** The source's held-apart category, when it has one and it was ever used. */
+  readonly heldApart?: HeldApartSummary;
+}
+
+export interface HeldApartSummary {
+  readonly label: string;
+  /** Paid minus refunded, from the start up to the end of the period. */
+  readonly outstandingCents: number;
+  /** Within the period: paid (positive lines) and refunded (negative lines, as a positive number). */
+  readonly paidCents: number;
+  readonly refundedCents: number;
 }
 
 export interface AnalyticsUseCases {

@@ -1,4 +1,5 @@
 import type { Category } from '../../domain/category';
+import { DEPOSIT_PRODUCT_ID } from '../../domain/productCategory';
 import type { SpendItem } from '../../domain/spend';
 import type { CategoryRepository, ReceiptLineRepository } from '../ports/out';
 import type { SpendSource } from './SpendSource';
@@ -9,6 +10,7 @@ export class ShoppingSource implements SpendSource {
   readonly title = 'Shopping';
   readonly itemNoun = 'product';
   readonly hasIncome = false;
+  readonly heldApart = { categoryId: DEPOSIT_PRODUCT_ID, label: 'Pfand outstanding' };
 
   constructor(
     private readonly lines: ReceiptLineRepository,

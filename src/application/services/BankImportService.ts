@@ -2,6 +2,7 @@ import { daysSincePull, isStale, pullWindowStart } from '../../domain/bankSync';
 import { loadCategorizer } from './categorizer';
 import type { Expense } from '../../domain/expense';
 import { money } from '../../domain/money';
+import { findTicketForBooking, isWaitingTicket } from '../../domain/receiptMatch';
 import type { BankImportUseCases, BankSyncStatus, ImportResult } from '../ports/in';
 import type {
   BankConnector,
@@ -113,11 +114,14 @@ export class BankImportService implements BankImportUseCases {
 
     const fresh: Expense[] = [];
     const freshTxs: BankTransaction[] = [];
+    // Tickets saved before their card payment was booked; each can be claimed once.
+    let waiting = existing.filter(isWaitingTicket);
+    let matchedTickets = 0;
     for (const tx of txs) {
       if (known.has(tx.externalId)) continue;
       known.add(tx.externalId);
       freshTxs.push(tx);
-      fresh.push({
+      const booking: Expense = {
         id: this.deps.ids.next(),
         date: tx.date,
         description: tx.description,
@@ -126,7 +130,18 @@ export class BankImportService implements BankImportUseCases {
         categoryId: pick(tx, [...existing, ...fresh]),
         source,
         externalId: tx.externalId,
-      });
+      };
+      const ticket = findTicketForBooking(booking, waiting);
+      if (ticket.kind === 'match') {
+        // Same purchase: turn the ticket's expense into the booking, keeping its id
+        // (its lines stay attached), its store name and the category the user chose.
+        const t = ticket.item;
+        fresh.push({ ...t, date: booking.date, description: booking.description, source, externalId: tx.externalId });
+        waiting = waiting.filter((w) => w.id !== t.id);
+        matchedTickets++;
+      } else {
+        fresh.push(booking);
+      }
     }
     await this.deps.expenses.saveMany(fresh);
     await this.deps.raw.saveMany(
@@ -141,6 +156,6 @@ export class BankImportService implements BankImportUseCases {
         ...(t.raw ? { raw: t.raw } : {}),
       })),
     );
-    return { imported: fresh.length, skippedDuplicates: txs.length - fresh.length };
+    return { imported: fresh.length, skippedDuplicates: txs.length - fresh.length, matchedTickets };
   }
 }

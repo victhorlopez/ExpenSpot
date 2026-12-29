@@ -1,10 +1,16 @@
 import type { Category } from './category';
 
 export const OTHER_PRODUCT_ID = 'other';
+/**
+ * Bottle deposit: paid as "Pfand", refunded as "Leergut". It is money lent, not
+ * spent, so the shopping dashboard keeps it apart (see ShoppingSource).
+ */
+export const DEPOSIT_PRODUCT_ID = 'deposit';
 
 /**
- * What a supermarket ticket line can be. Kept at 8 so every category has its own
- * chart colour. Keywords are lowercase German/English fragments of ticket text.
+ * What a supermarket ticket line can be. The first 8 each have their own chart
+ * colour; deposit comes last because it is never charted as spending.
+ * Keywords are lowercase German/English fragments of ticket text.
  */
 export const DEFAULT_PRODUCT_CATEGORIES: readonly Category[] = [
   {
@@ -30,7 +36,7 @@ export const DEFAULT_PRODUCT_CATEGORIES: readonly Category[] = [
   {
     id: 'drinks',
     name: 'Drinks',
-    keywords: ['wasser', 'saft', 'cola', 'bier', 'wein', 'kaffee', 'tee ', 'limo', 'sprudel', 'mate', 'schorle', 'pfand', 'leergut', 'energy', 'sekt', 'mineral'],
+    keywords: ['wasser', 'saft', 'cola', 'bier', 'wein', 'kaffee', 'tee ', 'limo', 'sprudel', 'mate', 'schorle', 'energy', 'sekt', 'mineral'],
   },
   {
     id: 'snacks',
@@ -43,4 +49,5 @@ export const DEFAULT_PRODUCT_CATEGORIES: readonly Category[] = [
     keywords: ['spül', 'spuel', 'wasch', 'reiniger', 'toilettenpapier', 'klopapier', 'küchenrolle', 'tücher', 'shampoo', 'duschgel', 'seife', 'zahnpasta', 'zahnbürste', 'deo', 'müllbeutel', 'schwamm', 'windel', 'creme', 'tampon', 'binde'],
   },
   { id: OTHER_PRODUCT_ID, name: 'Other', keywords: [] },
+  { id: DEPOSIT_PRODUCT_ID, name: 'Pfand / deposit', keywords: ['pfand', 'leergut', 'mehrweg', 'einweg'] },
 ];

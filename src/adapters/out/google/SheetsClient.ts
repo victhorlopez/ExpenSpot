@@ -62,6 +62,34 @@ export class SheetsClient {
     });
   }
 
+  /** Adds rows below the last one; returns the sheet row number of the first added row. */
+  async appendRows(tab: string, rows: Cell[][]): Promise<number> {
+    const range = encodeURIComponent(`${quote(tab)}!A1`);
+    const res = await api<{ updates?: { updatedRange?: string } }>(
+      this.token,
+      `${SHEETS}/${this.spreadsheetId}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      { method: 'POST', body: JSON.stringify({ values: rows }) },
+    );
+    // e.g. "'ReceiptLines'!A1201:L1224"
+    const first = /![A-Z]+(\d+)/.exec(res.updates?.updatedRange ?? '')?.[1];
+    if (!first) throw new Error(`Google Sheets did not say where rows were added in ${tab}.`);
+    return Number(first);
+  }
+
+  /** Overwrites whole rows in place, all in one request. */
+  async updateRows(tab: string, updates: { row: number; values: Cell[] }[]): Promise<void> {
+    await api(this.token, `${SHEETS}/${this.spreadsheetId}/values:batchUpdate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        valueInputOption: 'RAW',
+        data: updates.map((u) => ({
+          range: `${quote(tab)}!A${u.row}:${columnLetter(u.values.length)}${u.row}`,
+          values: [u.values],
+        })),
+      }),
+    });
+  }
+
   private async ensureTabs(tabs: readonly string[]): Promise<void> {
     const meta = await api<{ sheets: { properties: { title: string } }[] }>(
       this.token,
@@ -124,4 +152,11 @@ const api = async <T = unknown>(token: string, url: string, init: RequestInit = 
     throw new HttpError(res.status, `Google API error ${res.status}: ${body?.error?.message ?? res.statusText}`);
   }
   return (await res.json()) as T;
+};
+
+/** 1 → A, 26 → Z, 27 → AA. */
+export const columnLetter = (n: number): string => {
+  let s = '';
+  for (let x = Math.max(1, n); x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+  return s;
 };

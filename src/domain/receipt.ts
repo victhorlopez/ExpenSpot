@@ -57,3 +57,23 @@ export const correctionId = (merchant: string, ocrText: string): string =>
 /** Sum of the lines; compared against the printed total to flag OCR mistakes. */
 export const linesTotalCents = (lines: readonly ReceiptLine[]): number =>
   lines.reduce((s, l) => s + l.amount.cents, 0);
+
+/**
+ * A discount line (Preisvorteil, Rabatt, Coupon) is printed under the product it
+ * reduces: give it that product's category so the category's total is what was
+ * really paid. Deposit lines (Pfand / Leergut) keep their own category.
+ */
+export const discountsFollowTheirProduct = (
+  lines: readonly ReceiptLine[],
+  depositCategoryId: string,
+): ReceiptLine[] => {
+  let product: ReceiptLine | undefined;
+  return lines.map((l) => {
+    if (l.productCategoryId === depositCategoryId) return l;
+    if (l.amount.cents > 0) {
+      product = l;
+      return l;
+    }
+    return product?.productCategoryId ? { ...l, productCategoryId: product.productCategoryId } : l;
+  });
+};

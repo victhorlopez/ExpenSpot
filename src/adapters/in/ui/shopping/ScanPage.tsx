@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ReceiptParserUnavailableError } from '../../../../application/ports/out';
 import type { Category } from '../../../../domain/category';
+import { isValidIsoDate, type Expense } from '../../../../domain/expense';
 import { money, parseAmountToCents } from '../../../../domain/money';
 import { OTHER_PRODUCT_ID } from '../../../../domain/productCategory';
 import { linesTotalCents, type ParsedReceipt } from '../../../../domain/receipt';
@@ -19,6 +20,9 @@ interface DraftLine {
 }
 
 const toInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+
+/** Bank texts can be very long; keep the dropdown readable. */
+const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 const CONSENT_KEY = 'expenspot:gemini-consent';
 const MAX_SIDE = 1600;
@@ -69,6 +73,10 @@ export const ScanPage = () => {
   const [total, setTotal] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [showRaw, setShowRaw] = useState(false);
+  /** Bank bookings this ticket may have been paid with, and the one chosen ('' = keep separate). */
+  const [bookings, setBookings] = useState<Expense[]>([]);
+  const [linkTo, setLinkTo] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => void receipts.productCategories().then(setCats), [receipts]);
   // Opened from the "waiting to be read" list: load that photo from the device.
@@ -100,7 +108,9 @@ export const ScanPage = () => {
       const r = await receipts.scan(image);
       setParsed(r);
       setMerchant(r.merchant ?? '');
-      setDate(r.date ?? new Date().toISOString().slice(0, 10));
+      // No printed date (often cut off in the photo): ask rather than guess today,
+      // or the ticket can't be matched to its bank booking.
+      setDate(r.date ?? '');
       setTotal(r.total ? toInput(r.total.cents) : '');
       setLines(
         r.lines.map((l, i) => ({
@@ -154,9 +164,29 @@ export const ScanPage = () => {
   const sum = linesTotalCents(receiptLines);
   const totalCents = total ? parseAmountToCents(total) : null;
   const mismatch = totalCents !== null && totalCents !== sum;
+  const ticketCents = totalCents ?? sum;
 
+  // Look for the card payment again whenever the store, date or total changes.
+  useEffect(() => {
+    if (!parsed || !ticketCents || !isValidIsoDate(date)) return setBookings([]);
+    let cancelled = false;
+    receipts
+      .findBooking({ merchant: merchant.trim() || undefined, date, total: money(ticketCents), lines: [], rawText: '' })
+      .then((m) => {
+        if (cancelled) return;
+        const found = m.kind === 'match' ? [m.item] : m.kind === 'ambiguous' ? m.items : [];
+        setBookings(found);
+        setLinkTo(m.kind === 'match' ? m.item.id : '');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [parsed, merchant, date, ticketCents, receipts]);
+
+  const dateOk = isValidIsoDate(date);
   const save = async () => {
-    if (!file || !receiptLines.length) return;
+    if (!file || !receiptLines.length || !dateOk || saving) return;
+    setSaving(true);
     try {
       await receipts.confirm(file, {
         merchant: merchant.trim() || undefined,
@@ -164,11 +194,12 @@ export const ScanPage = () => {
         total: money(totalCents ?? sum),
         lines: receiptLines,
         rawText: parsed?.rawText ?? '',
-      });
+      }, { linkTo: linkTo || undefined });
       if (pendingId) await receipts.removePendingScan(pendingId);
       navigate(`/shopping/receipts?from=${date.slice(0, 7)}`);
     } catch (e) {
       setError((e as Error).message);
+      setSaving(false);
     }
   };
 
@@ -246,7 +277,7 @@ export const ScanPage = () => {
         <Card title="Check and correct">
           <div className="form-grid">
             <TextField label="Store" value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="e.g. Lidl" width="full" />
-            <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} width="full" />
+            <TextField label="Date of purchase" type="date" value={date} onChange={(e) => setDate(e.target.value)} width="full" />
             <TextField label="Total on ticket" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0,00" width="full" />
           </div>
           <div className="table-scroll">
@@ -292,8 +323,33 @@ export const ScanPage = () => {
               Lines add up to {eur(sum)} but the ticket total is {eur(totalCents!)} (difference {eur(totalCents! - sum)}). A line may be missing or misread.
             </Banner>
           )}
+          {!dateOk && (
+            <Banner tone="warning">
+              No date could be read from the photo. Enter the day you shopped: it is used to find the bank booking.
+            </Banner>
+          )}
+          {bookings.length > 0 && (
+            <Banner tone="info">
+              <p>
+                {bookings.length === 1
+                  ? 'This looks like a card payment the bank already booked. Link the ticket to it so the purchase counts once.'
+                  : `${bookings.length} bank bookings could be this payment. Pick one to link the ticket to it, so the purchase counts once.`}
+              </p>
+              <Select
+                aria-label="Bank booking"
+                value={linkTo}
+                onChange={setLinkTo}
+                options={[
+                  ...bookings.map((b) => ({ value: b.id, label: `Link to ${eur(b.amount.cents)} · ${b.date} · ${short(b.description)}` })),
+                  { value: '', label: 'Save as a separate expense (e.g. paid cash)' },
+                ]}
+              />
+            </Banner>
+          )}
           <div className="row">
-            <Button disabled={!receiptLines.length} onClick={save}>Save ticket</Button>
+            <Button disabled={!receiptLines.length || !dateOk || saving} onClick={save}>
+              {saving ? 'Saving…' : 'Save ticket'}
+            </Button>
             <Button variant="text" onClick={() => setShowRaw((v) => !v)}>{showRaw ? 'Hide' : 'Show'} Gemini's answer</Button>
           </div>
           {showRaw && <pre className="raw">{parsed.rawText || '(no text recognised)'}</pre>}

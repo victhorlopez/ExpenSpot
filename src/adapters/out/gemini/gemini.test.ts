@@ -48,6 +48,13 @@ describe('buildGeminiRequest', () => {
     expect(item.categoryId.enum).toEqual(['drinks', 'meat-fish']);
     expect(req.contents[0].parts[1].text).toContain('meat-fish = Meat & fish');
   });
+
+  it('sends Pfand and Leergut to the deposit category when it exists', () => {
+    const text = buildGeminiRequest('AAAA', 'image/jpeg', [...cats, { id: 'deposit', name: 'Pfand / deposit' }]).contents[0].parts[1].text;
+    expect(text).toContain('Leergut / Pfandrückgabe');
+    expect(text).toContain('Pfand and Leergut lines always go to "deposit"');
+    expect(buildGeminiRequest('AAAA', 'image/jpeg', cats).contents[0].parts[1].text).not.toContain('always go to');
+  });
 });
 
 describe('GeminiReceiptParser', () => {

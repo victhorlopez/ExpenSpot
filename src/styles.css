@@ -110,6 +110,17 @@ a:not([data-slot]) { color: var(--accent); }
 .table-scroll { overflow-x: auto; }
 .desc-cell { max-width: 28rem; white-space: normal; overflow-wrap: anywhere; }
 .desc-cell button { white-space: normal; text-align: left; height: auto; }
+/* Long bank texts: wrap within a readable width and stop after two lines (full text in the tooltip). */
+.clamp-2 {
+  max-width: 28rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 .with-swatch { display: inline-flex; align-items: center; }
 
 .ticket-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }

@@ -1,22 +1,30 @@
 import { loadCategorizer } from './categorizer';
 import { classify } from '../../domain/classifier';
-import type { Expense } from '../../domain/expense';
+import { isValidIsoDate, type Expense } from '../../domain/expense';
 import { money } from '../../domain/money';
 import {
   isPendingScanExpired,
   MAX_PENDING_SCANS,
   type PendingScan,
 } from '../../domain/pendingScan';
-import { OTHER_PRODUCT_ID } from '../../domain/productCategory';
+import { DEPOSIT_PRODUCT_ID, OTHER_PRODUCT_ID } from '../../domain/productCategory';
+import {
+  daysBetween,
+  findBookingForTicket,
+  isBankExpense,
+  mentionsStore,
+  type MatchResult,
+} from '../../domain/receiptMatch';
 import {
   correctionId,
+  discountsFollowTheirProduct,
   linesTotalCents,
   type ParsedReceipt,
   type ReceiptCorrection,
   type ReceiptLine,
   type ReceiptLineRecord,
 } from '../../domain/receipt';
-import type { ReceiptUseCases } from '../ports/in';
+import type { ConfirmOptions, LinkCandidate, ReceiptUseCases } from '../ports/in';
 import type {
   CategoryRepository,
   CategoryRuleRepository,
@@ -107,36 +115,49 @@ export class ReceiptService implements ReceiptUseCases {
     const known = new Map(corrections.map((c) => [c.id, c]));
     const valid = new Set(productCats.map((c) => c.id));
     const merchant = parsed.merchant ?? '';
-    return {
-      ...parsed,
-      lines: parsed.lines.map((l): ReceiptLine => {
-        // The user's own corrections win, then the parser's pick, then keywords.
-        const fix = l.ocrText ? known.get(correctionId(merchant, l.ocrText)) : undefined;
-        if (fix) return { ...l, description: fix.description, productCategoryId: fix.productCategoryId };
-        const picked = l.productCategoryId && valid.has(l.productCategoryId) ? l.productCategoryId : undefined;
-        return { ...l, productCategoryId: picked ?? this.productCategoryFor(l.description, productCats) };
-      }),
-    };
+    const categorised = parsed.lines.map((l): ReceiptLine => {
+      // The user's own corrections win, then the parser's pick, then keywords.
+      const fix = l.ocrText ? known.get(correctionId(merchant, l.ocrText)) : undefined;
+      if (fix) return { ...l, description: fix.description, productCategoryId: fix.productCategoryId };
+      const picked = l.productCategoryId && valid.has(l.productCategoryId) ? l.productCategoryId : undefined;
+      return { ...l, productCategoryId: picked ?? this.productCategoryFor(l.description, productCats) };
+    });
+    return { ...parsed, lines: discountsFollowTheirProduct(categorised, DEPOSIT_PRODUCT_ID) };
   }
 
-  async confirm(image: Blob, receipt: ParsedReceipt, categoryId?: string): Promise<Expense> {
+  async findBooking(receipt: ParsedReceipt): Promise<MatchResult<Expense>> {
+    const totalCents = receipt.total?.cents ?? linesTotalCents(receipt.lines);
+    const ticket = { date: receipt.date ?? this.today(), merchant: receipt.merchant, amountCents: -Math.abs(totalCents) };
+    return findBookingForTicket(ticket, await this.freeBookings());
+  }
+
+  async confirm(image: Blob, receipt: ParsedReceipt, options: ConfirmOptions = {}): Promise<Expense> {
     const totalCents = receipt.total?.cents ?? linesTotalCents(receipt.lines);
     const date = receipt.date ?? this.today();
     const imageId = await this.d.images.store(image, `receipt-${date}-${Date.now()}.jpg`);
     const merchant = receipt.merchant?.trim() || 'Unknown store';
     const productCats = await this.d.productCategories.list();
-    const pick = categoryId ? undefined : await loadCategorizer(this.d);
-    const history = pick ? await this.d.expenses.list() : [];
-    const expense: Expense = {
-      id: this.d.ids.next(),
-      date,
-      description: `Receipt ${merchant}`,
-      merchant,
-      amount: money(-Math.abs(totalCents)),
-      categoryId: categoryId ?? pick!({ description: merchant, merchant }, history),
-      source: 'receipt',
-      receiptImageId: imageId,
-    };
+
+    let expense: Expense;
+    if (options.linkTo) {
+      // The bank already booked this payment: attach the lines to it, no second expense.
+      const booking = (await this.freeBookings()).find((e) => e.id === options.linkTo);
+      if (!booking) throw new Error('That bank booking is not available to link any more.');
+      expense = { ...booking, merchant: booking.merchant ?? merchant, receiptImageId: imageId };
+    } else {
+      const pick = options.categoryId ? undefined : await loadCategorizer(this.d);
+      const history = pick ? await this.d.expenses.list() : [];
+      expense = {
+        id: this.d.ids.next(),
+        date,
+        description: `Receipt ${merchant}`,
+        merchant,
+        amount: money(-Math.abs(totalCents)),
+        categoryId: options.categoryId ?? pick!({ description: merchant, merchant }, history),
+        source: 'receipt',
+        receiptImageId: imageId,
+      };
+    }
     const records: ReceiptLineRecord[] = receipt.lines.map((l, i) => ({
       id: this.d.ids.next(),
       expenseId: expense.id,
@@ -154,6 +175,96 @@ export class ReceiptService implements ReceiptUseCases {
     await this.d.lines.saveMany(records);
     await this.learn(records.filter((r) => r.ocrText));
     return expense;
+  }
+
+  async ticketExpenses(): Promise<Expense[]> {
+    const ids = new Set((await this.d.lines.list()).map((l) => l.expenseId));
+    return (await this.d.expenses.list()).filter((e) => ids.has(e.id));
+  }
+
+  async linkCandidates(ticketExpenseId: string, month: string): Promise<LinkCandidate[]> {
+    const ticket = await this.expense(ticketExpenseId);
+    const off = (b: Expense) => Math.abs(b.amount.cents - ticket.amount.cents);
+    const store = (b: Expense) => (mentionsStore(ticket.merchant, b) ? 0 : 1);
+    const days = (b: Expense) => Math.abs(daysBetween(ticket.date, b.date));
+    return (await this.freeBookings())
+      .filter((b) => b.date.startsWith(month) && b.amount.cents < 0)
+      .sort((a, b) => off(a) - off(b) || store(a) - store(b) || days(a) - days(b))
+      .map((booking) => ({ booking, sameAmount: off(booking) === 0, differenceCents: booking.amount.cents - ticket.amount.cents }));
+  }
+
+  async link(ticketExpenseId: string, bookingId: string): Promise<Expense> {
+    const ticket = await this.expense(ticketExpenseId);
+    if (isBankExpense(ticket)) throw new Error('This ticket is already linked to a bank booking.');
+    const booking = (await this.freeBookings()).find((b) => b.id === bookingId);
+    if (!booking) throw new Error('That bank booking is not available to link.');
+    const lines = (await this.d.lines.list()).filter((l) => l.expenseId === ticket.id);
+    const linked: Expense = {
+      ...booking,
+      merchant: booking.merchant ?? ticket.merchant,
+      receiptImageId: ticket.receiptImageId,
+    };
+    await this.d.lines.saveMany(lines.map((l) => ({ ...l, expenseId: booking.id })));
+    await this.d.expenses.save(linked);
+    await this.d.expenses.remove(ticket.id);
+    return linked;
+  }
+
+  async unlink(bookingId: string): Promise<Expense> {
+    const booking = await this.expense(bookingId);
+    if (!isBankExpense(booking)) throw new Error('This ticket is not linked to a bank booking.');
+    const lines = (await this.d.lines.list()).filter((l) => l.expenseId === booking.id);
+    if (!lines.length) throw new Error('This booking has no ticket lines.');
+    const merchant = lines[0].merchant;
+    const ticket: Expense = {
+      id: this.d.ids.next(),
+      date: lines[0].date,
+      description: `Receipt ${merchant}`,
+      merchant,
+      amount: booking.amount,
+      categoryId: booking.categoryId,
+      source: 'receipt',
+      receiptImageId: booking.receiptImageId,
+    };
+    const { receiptImageId: _drop, ...plainBooking } = booking;
+    await this.d.expenses.save(ticket);
+    await this.d.lines.saveMany(lines.map((l) => ({ ...l, expenseId: ticket.id })));
+    await this.d.expenses.save(plainBooking);
+    return ticket;
+  }
+
+  async setTicketDate(expenseId: string, date: string): Promise<void> {
+    if (!isValidIsoDate(date)) throw new Error(`Not a valid date: ${date}`);
+    const expense = await this.expense(expenseId);
+    const lines = (await this.d.lines.list()).filter((l) => l.expenseId === expenseId);
+    await this.d.lines.saveMany(lines.map((l) => ({ ...l, date })));
+    // A linked bank booking keeps the bank's date; only the ticket's own expense moves.
+    if (!isBankExpense(expense)) await this.d.expenses.save({ ...expense, date });
+  }
+
+  async deleteTicket(expenseId: string): Promise<void> {
+    const expense = await this.expense(expenseId);
+    const lines = (await this.d.lines.list()).filter((l) => l.expenseId === expenseId);
+    await this.d.lines.removeMany(lines.map((l) => l.id));
+    if (isBankExpense(expense)) {
+      const { receiptImageId: _, ...booking } = expense;
+      await this.d.expenses.save(booking);
+    } else {
+      await this.d.expenses.remove(expense.id);
+    }
+  }
+
+  /** Bank bookings that no ticket is attached to yet. */
+  private async freeBookings(): Promise<Expense[]> {
+    const [expenses, lines] = await Promise.all([this.d.expenses.list(), this.d.lines.list()]);
+    const withLines = new Set(lines.map((l) => l.expenseId));
+    return expenses.filter((e) => isBankExpense(e) && !withLines.has(e.id));
+  }
+
+  private async expense(id: string): Promise<Expense> {
+    const e = (await this.d.expenses.list()).find((x) => x.id === id);
+    if (!e) throw new Error(`Expense not found: ${id}`);
+    return e;
   }
 
   async lines(expenseId?: string): Promise<ReceiptLineRecord[]> {

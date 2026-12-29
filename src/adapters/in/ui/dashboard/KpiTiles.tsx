@@ -25,6 +25,13 @@ export const KpiTiles = ({ model }: { model: DashboardModel }) => {
       )}
       {!isSingleMonth(period) && <Tile label="Average per month" value={eur(kpis.averagePerMonth)} />}
       <Tile label={`${source.itemNoun[0].toUpperCase()}${source.itemNoun.slice(1)}s`} value={String(kpis.itemCount)} />
+      {model.heldApart && (
+        <Tile label={model.heldApart.label} value={eur(model.heldApart.outstandingCents)}>
+          <span className="muted">
+            {eur(model.heldApart.paidCents)} paid · {eur(model.heldApart.refundedCents)} back in this period
+          </span>
+        </Tile>
+      )}
     </div>
   );
 };

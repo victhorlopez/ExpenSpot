@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Expense } from '../../../domain/expense';
 import { fromRows, toRows, type Cell } from './rows';
-import { SheetsRecordStore } from './SheetsRecordStore';
+import { columnLetter } from './SheetsClient';
+import { SheetsRecordStore, type TabWriter } from './SheetsRecordStore';
 
 const expense = (id: string, extra: Partial<Expense> = {}): Expense => ({
   id,
@@ -33,18 +34,82 @@ describe('rows', () => {
   });
 });
 
+describe('columnLetter', () => {
+  it('names columns like Sheets does', () => {
+    expect([1, 12, 26, 27, 52, 53].map(columnLetter)).toEqual(['A', 'L', 'Z', 'AA', 'AZ', 'BA']);
+  });
+});
+
+/** Records every call and keeps a copy of the tab, like the real sheet would. */
+const fakeSheet = (initial: Cell[][]) => {
+  let tab = initial.map((r) => [...r]);
+  const calls: string[] = [];
+  const writer: TabWriter = {
+    writeTab: async (_t, rows) => {
+      calls.push('rewrite');
+      tab = rows.map((r) => [...r]);
+    },
+    appendRows: async (_t, rows) => {
+      calls.push(`append ${rows.length}`);
+      const first = tab.length + 1;
+      tab.push(...rows.map((r) => [...r]));
+      return first;
+    },
+    updateRows: async (_t, updates) => {
+      calls.push(`update ${updates.map((u) => u.row).join(',')}`);
+      for (const u of updates) tab[u.row - 1] = [...u.values];
+    },
+  };
+  return { writer, calls, tab: () => tab };
+};
+
 describe('SheetsRecordStore', () => {
-  it('loads from rows and rewrites the whole tab on save', async () => {
-    const writes: Cell[][][] = [];
+  it('appends new records, rewrites only changed rows and skips unchanged ones', async () => {
+    const sheet = fakeSheet(toRows([expense('a'), expense('b')]));
+    const store = new SheetsRecordStore<Expense>(sheet.writer, 'Expenses', sheet.tab());
+    expect(await store.list()).toHaveLength(2);
+
+    await store.saveMany([expense('c'), expense('d')]);
+    await store.save(expense('b', { description: 'edited' }));
+    await store.saveMany([expense('a'), expense('c', { description: 'c2' })]); // a unchanged
+    await store.save(expense('d'));
+    expect(sheet.calls).toEqual(['append 2', 'update 3', 'update 4']);
+    expect(fromRows<Expense>(sheet.tab()).records.map((e) => `${e.id}:${e.description}`)).toEqual([
+      'a:123', 'b:edited', 'c:c2', 'd:123',
+    ]);
+  });
+
+  it('rewrites the tab for a new column or a removal, then goes back to row writes', async () => {
+    const sheet = fakeSheet(toRows([expense('a'), expense('b')]));
+    const store = new SheetsRecordStore<Expense>(sheet.writer, 'Expenses', sheet.tab());
+    await store.save(expense('a', { merchant: 'Rewe' }));
+    await store.removeMany(['b']);
+    await store.save(expense('a', { merchant: 'Lidl' }));
+    expect(sheet.calls).toEqual(['rewrite', 'rewrite', 'update 2']);
+    expect(fromRows<Expense>(sheet.tab()).records).toEqual([expense('a', { merchant: 'Lidl' })]);
+  });
+
+  it('rewrites everything after a failed write', async () => {
+    const sheet = fakeSheet(toRows([expense('a')]));
+    let fail = true;
     const store = new SheetsRecordStore<Expense>(
-      { writeTab: async (_t, rows) => void writes.push(rows) },
+      { ...sheet.writer, appendRows: async (t, r) => (fail ? Promise.reject(new Error('offline')) : sheet.writer.appendRows(t, r)) },
       'Expenses',
-      toRows([expense('a')]),
+      sheet.tab(),
     );
-    expect(await store.list()).toHaveLength(1);
+    await expect(store.save(expense('b'))).rejects.toThrow('offline');
+    fail = false;
+    await store.save(expense('c'));
+    expect(sheet.calls).toEqual(['rewrite']);
+    expect(fromRows<Expense>(sheet.tab()).records.map((e) => e.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('copes with rows the API returns shorter than the header', async () => {
+    const rows = toRows([expense('a', { merchant: 'Rewe' }), expense('b')]);
+    rows[2] = rows[2].slice(0, 7); // trailing empty merchant cell left out
+    const sheet = fakeSheet(rows);
+    const store = new SheetsRecordStore<Expense>(sheet.writer, 'Expenses', sheet.tab());
     await store.save(expense('b'));
-    await store.saveMany([expense('a', { description: 'edited' })]);
-    expect(writes).toHaveLength(2);
-    expect(fromRows<Expense>(writes[1]).records.map((e) => e.description)).toEqual(['edited', '123']);
+    expect(sheet.calls).toEqual([]);
   });
 });

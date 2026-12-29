@@ -15,6 +15,7 @@ import { ShoppingSource } from '../sources/ShoppingSource';
 import { AnalyticsService } from './AnalyticsService';
 import type { BankConnector, BankImportInput, BankTransactionRecord } from '../ports/out';
 import type { BankSyncState } from '../../domain/bankSync';
+import type { Expense } from '../../domain/expense';
 import { BankImportService } from './BankImportService';
 import { ExpenseService } from './ExpenseService';
 import { ReceiptService } from './ReceiptService';
@@ -131,6 +132,108 @@ describe('ReceiptService', () => {
   });
 });
 
+describe('ReceiptService linking with bank bookings', () => {
+  const card: Expense = {
+    id: 'bank1', date: '2026-12-21', description: 'LIDL SAGT DANKE', amount: money(-467), categoryId: 'groceries',
+    source: 'bank:comdirect', externalId: 'x1',
+  };
+  const ticket: ParsedReceipt = {
+    merchant: 'Lidl', date: '2026-12-20', total: money(467), rawText: '',
+    lines: [{ description: 'Milch', amount: money(119) }, { description: 'Brot', amount: money(348) }],
+  };
+  const setup = async () => {
+    const expenses = new InMemoryExpenseRepository();
+    await expenses.save(card);
+    const lines = new InMemoryRecordStore<ReceiptLineRecord>();
+    const svc = new ReceiptService({
+      parser: { parse: async () => ticket },
+      pending: new InMemoryPendingScanStore(),
+      images: new InMemoryImageStore(),
+      expenses,
+      lines,
+      corrections: new InMemoryRecordStore<ReceiptCorrection>(),
+      categories: new StaticCategoryRepository(),
+      productCategories: new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES),
+      ids: seqIds(),
+    });
+    return { svc, expenses, lines };
+  };
+
+  it('finds the booking and attaches the lines to it instead of adding an expense', async () => {
+    const { svc, expenses, lines } = await setup();
+    expect(await svc.findBooking(ticket)).toMatchObject({ kind: 'match', item: { id: 'bank1' } });
+    await svc.confirm(new Blob(['x']), ticket, { linkTo: 'bank1' });
+    expect(await expenses.list()).toHaveLength(1);
+    expect((await lines.list()).every((l) => l.expenseId === 'bank1')).toBe(true);
+    expect((await expenses.list())[0].receiptImageId).toBeDefined();
+    expect((await svc.findBooking(ticket)).kind).toBe('none'); // a booking takes one ticket
+  });
+
+  it('saves as a separate expense, then links and unlinks by hand', async () => {
+    const { svc, expenses, lines } = await setup();
+    const own = await svc.confirm(new Blob(['x']), ticket);
+    expect(await expenses.list()).toHaveLength(2);
+    expect((await svc.linkCandidates(own.id, '2026-12')).map((c) => [c.booking.id, c.sameAmount])).toEqual([['bank1', true]]);
+
+    await svc.link(own.id, 'bank1');
+    expect((await expenses.list()).map((e) => e.id)).toEqual(['bank1']);
+    expect((await lines.list()).every((l) => l.expenseId === 'bank1')).toBe(true);
+
+    const split = await svc.unlink('bank1');
+    expect(split).toMatchObject({ source: 'receipt', amount: { cents: -467 }, date: '2026-12-20', merchant: 'Lidl' });
+    expect(await expenses.list()).toHaveLength(2);
+    expect((await lines.list()).every((l) => l.expenseId === split.id)).toBe(true);
+    expect((await expenses.list()).find((e) => e.id === 'bank1')!.receiptImageId).toBeUndefined();
+    await expect(svc.unlink(split.id)).rejects.toThrow(/not linked/);
+  });
+
+  it('moves a ticket to its real date so it can be linked, and deletes a duplicate', async () => {
+    const { svc, expenses, lines } = await setup();
+    const undated = { ...ticket, date: '2027-02-10' }; // saved with the wrong day
+    const first = await svc.confirm(new Blob(['x']), undated);
+    const twice = await svc.confirm(new Blob(['x']), undated);
+    expect(await svc.linkCandidates(first.id, '2027-02')).toEqual([]);
+
+    await svc.deleteTicket(twice.id);
+    expect((await expenses.list()).map((e) => e.id).sort()).toEqual(['bank1', first.id].sort());
+    expect((await lines.list()).every((l) => l.expenseId === first.id)).toBe(true);
+
+    await svc.setTicketDate(first.id, '2026-12-20');
+    expect((await lines.list()).every((l) => l.date === '2026-12-20')).toBe(true);
+    expect((await svc.linkCandidates(first.id, '2026-12')).map((c) => c.booking.id)).toEqual(['bank1']);
+    await expect(svc.setTicketDate(first.id, 'nope')).rejects.toThrow();
+  });
+
+  it('lists a month of card payments for Link…, same amount first, then the closest amounts', async () => {
+    const { svc, expenses } = await setup();
+    const bank = (id: string, date: string, cents: number, description: string): Expense =>
+      ({ id, date, description, amount: money(cents), categoryId: 'groceries', source: 'bank:comdirect', externalId: id });
+    await expenses.saveMany([
+      bank('far', '2026-12-20', -1500, 'REWE'),
+      bank('close', '2026-12-28', -470, 'DM Drogerie'),
+      bank('close-lidl', '2026-12-29', -464, 'LIDL SAGT DANKE'),
+      bank('salary', '2026-12-01', 300000, 'Gehalt'),
+      bank('nov', '2026-11-30', -467, 'LIDL'),
+    ]);
+    const own = await svc.confirm(new Blob(['x']), ticket);
+    // -464 and -470 are both 3 cents off; the one naming the store wins the tie.
+    expect((await svc.linkCandidates(own.id, '2026-12')).map((c) => c.booking.id)).toEqual(['bank1', 'close-lidl', 'close', 'far']);
+    expect((await svc.linkCandidates(own.id, '2026-12'))[2]).toMatchObject({ sameAmount: false, differenceCents: -3 });
+    expect((await svc.linkCandidates(own.id, '2026-11')).map((c) => [c.booking.id, c.sameAmount])).toEqual([['nov', true]]);
+  });
+
+  it('deleting a linked ticket keeps the bank booking', async () => {
+    const { svc, expenses, lines } = await setup();
+    await svc.confirm(new Blob(['x']), ticket, { linkTo: 'bank1' });
+    await svc.deleteTicket('bank1');
+    expect(await lines.list()).toEqual([]);
+    const left = await expenses.list();
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ ...card, merchant: 'Lidl' });
+    expect(left[0].receiptImageId).toBeUndefined();
+  });
+});
+
 describe('ReceiptService pending scans', () => {
   const setup = () => {
     const pending = new InMemoryPendingScanStore();
@@ -204,6 +307,25 @@ describe('AnalyticsService with both sources', () => {
     expect(shopping.byCategory).toEqual([{ categoryId: 'dairy', cents: 119, count: 1 }]);
     await expect(svc.dashboard('nope', nov)).rejects.toThrow();
   });
+
+  it('keeps Pfand out of shopping spend and reports what is still outstanding', async () => {
+    const line = (id: string, date: string, description: string, amountCents: number, productCategoryId: string) =>
+      ({ id, expenseId: 'x', date, merchant: 'Lidl', lineNo: 1, description, amountCents, currency: 'EUR', productCategoryId });
+    const lines = new InMemoryRecordStore<ReceiptLineRecord>([
+      line('o', '2026-10-02', 'Pfand', 25, 'deposit'),
+      line('c', '2026-11-05', 'Cola', 119, 'drinks'),
+      line('p', '2026-11-05', 'Pfand', 25, 'deposit'),
+      line('p2', '2026-11-05', 'Pfand', 25, 'deposit'),
+      line('r', '2026-11-20', 'Leergut', -25, 'deposit'),
+      line('later', '2026-12-01', 'Pfand', 25, 'deposit'),
+    ]);
+    const svc = new AnalyticsService([new ShoppingSource(lines, new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES))]);
+    const nov = await svc.dashboard('shopping', period('2026-11'));
+    expect(nov.kpis.spent).toBe(119);
+    expect(nov.byCategory.map((c) => c.categoryId)).toEqual(['drinks']);
+    expect(nov.categories.some((c) => c.id === 'deposit')).toBe(false);
+    expect(nov.heldApart).toEqual({ label: 'Pfand outstanding', outstandingCents: 50, paidCents: 50, refundedCents: 25 });
+  });
 });
 
 describe('BankImportService', () => {
@@ -236,10 +358,40 @@ describe('BankImportService', () => {
   it('imports, classifies by keyword and skips duplicates on re-import', async () => {
     const { svc, expenses, raw } = setup();
     const input = { kind: 'file' as const, file: new File([''], 'x.csv') };
-    expect(await svc.import('fake', input)).toEqual({ imported: 2, skippedDuplicates: 0 });
-    expect(await svc.import('fake', input)).toEqual({ imported: 0, skippedDuplicates: 2 });
+    expect(await svc.import('fake', input)).toEqual({ imported: 2, skippedDuplicates: 0, matchedTickets: 0 });
+    expect(await svc.import('fake', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
     expect((await expenses.list()).map((e) => e.categoryId)).toEqual(['subscriptions', 'income']);
     expect((await raw.list()).map((r) => r.id)).toEqual(['fake:a', 'fake:b']);
+  });
+
+  it('merges a new booking into the waiting ticket it pays for', async () => {
+    const expenses = new InMemoryExpenseRepository();
+    await expenses.save({
+      id: 'ticket', date: '2026-11-30', description: 'Receipt Netflix', merchant: 'Netflix', amount: money(-1299),
+      categoryId: 'fun', source: 'receipt', receiptImageId: 'img',
+    });
+    const { svc } = setup(fake(), expenses);
+    const input = { kind: 'file' as const, file: new File([''], 'x.csv') };
+    expect(await svc.import('fake', input)).toEqual({ imported: 2, skippedDuplicates: 0, matchedTickets: 1 });
+    const all = await expenses.list();
+    expect(all).toHaveLength(2);
+    expect(all.find((e) => e.id === 'ticket')).toMatchObject({
+      date: '2026-12-01', description: 'Abo 123', merchant: 'Netflix', categoryId: 'fun',
+      source: 'bank:fake', externalId: 'a', receiptImageId: 'img',
+    });
+    expect(await svc.import('fake', input)).toMatchObject({ imported: 0, matchedTickets: 0 });
+    expect(await expenses.list()).toHaveLength(2);
+  });
+
+  it('leaves a ticket alone when the booking only shares the amount', async () => {
+    const expenses = new InMemoryExpenseRepository();
+    await expenses.save({
+      id: 'ticket', date: '2026-10-01', description: 'Receipt Netflix', merchant: 'Netflix', amount: money(-1299),
+      categoryId: 'fun', source: 'receipt',
+    });
+    const { svc } = setup(fake(), expenses);
+    expect((await svc.import('fake', { kind: 'file', file: new File([''], 'x.csv') })).matchedTickets).toBe(0);
+    expect(await expenses.list()).toHaveLength(3);
   });
 
   it('prefers the category of an earlier transaction with the same reason over keywords', async () => {

@@ -163,7 +163,9 @@ const Body = ({
       return (
         <>
           <p>
-            {step.result.imported} new transaction{step.result.imported === 1 ? '' : 's'}, {step.result.skippedDuplicates} already known.
+            {step.result.imported} new transaction{step.result.imported === 1 ? '' : 's'}, {step.result.skippedDuplicates} already known
+            {step.result.matchedTickets > 0 &&
+              ` ${step.result.matchedTickets} matched a scanned ticket and ${step.result.matchedTickets === 1 ? 'was' : 'were'} merged with it.`}
           </p>
           <div className="row end"><Button onClick={onClose}>Close</Button></div>
         </>

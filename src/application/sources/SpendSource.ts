@@ -9,5 +9,10 @@ import type { SourceInfo } from '../ports/in';
  */
 export interface SpendSource extends SourceInfo {
   categories(): Promise<Category[]>;
+  /**
+   * A category that is not really spending (e.g. bottle deposit): left out of the
+   * charts and totals and summarised on its own instead.
+   */
+  readonly heldApart?: { readonly categoryId: string; readonly label: string };
   items(): Promise<SpendItem[]>;
 }

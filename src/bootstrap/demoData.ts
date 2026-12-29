@@ -13,7 +13,7 @@ const PRODUCTS: [string, string, number][] = [
   ['H-Milch 3,5%', 'dairy', 109], ['Gouda jung', 'dairy', 229], ['Joghurt Natur', 'dairy', 79], ['Eier 10er', 'dairy', 299],
   ['Hähnchenbrust', 'meat-fish', 649], ['Lachsfilet', 'meat-fish', 499], ['Salami', 'meat-fish', 189],
   ['Vollkornbrot', 'bakery', 179], ['Brötchen', 'bakery', 39], ['Croissant', 'bakery', 59],
-  ['Mineralwasser', 'drinks', 49], ['Apfelsaft', 'drinks', 129], ['Kaffee Bohnen', 'drinks', 799], ['Pfand', 'drinks', 25],
+  ['Mineralwasser', 'drinks', 49], ['Apfelsaft', 'drinks', 129], ['Kaffee Bohnen', 'drinks', 799], ['Pfand', 'deposit', 25], ['Leergut', 'deposit', -25],
   ['Schokolade', 'snacks', 149], ['Chips Paprika', 'snacks', 179], ['Gummibärchen', 'snacks', 99],
   ['Spülmittel', 'household', 95], ['Toilettenpapier', 'household', 349], ['Duschgel', 'household', 145],
   ['Nudeln', 'other', 99], ['Reis', 'other', 189], ['Olivenöl', 'other', 699],

@@ -26,6 +26,11 @@ export class InMemoryRecordStore<T extends { readonly id: string }> implements R
     this.persist();
   }
 
+  async removeMany(ids: readonly string[]): Promise<void> {
+    for (const id of ids) this.items.delete(id);
+    this.persist();
+  }
+
   /** Hook for subclasses that persist the map somewhere. */
   protected persist(): void {}
 }

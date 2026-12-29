@@ -4,6 +4,7 @@
 import { ReceiptParserUnavailableError, type ReceiptParser } from '../../../application/ports/out';
 import type { Category } from '../../../domain/category';
 import { money } from '../../../domain/money';
+import { DEPOSIT_PRODUCT_ID } from '../../../domain/productCategory';
 import type { ParsedReceipt, ReceiptLine } from '../../../domain/receipt';
 
 export interface GeminiResponse {
@@ -60,14 +61,19 @@ const prompt = (categories: readonly Pick<Category, 'id' | 'name'>[]) =>
   [
     'This is a photo of a German supermarket receipt. Return every purchased line in printed order.',
     '- Weight or quantity lines ("1,332 kg x 13,29 EUR/kg", "7,99 x 2") set the quantity of the item above; they are not lines themselves.',
-    '- Pfand is its own positive line. Preisvorteil, Rabatt and Coupon are their own negative lines.',
+    '- Pfand is its own positive line. Leergut / Pfandrückgabe (returned bottles, or a bottle-machine voucher) is its own negative line.',
+    '- Preisvorteil, Rabatt and Coupon are their own negative lines.',
     '- totalCents is the amount to pay ("zu zahlen", "Summe"). Ignore the VAT table, payment and footer.',
     '- description: a readable product name; ocrText: the name exactly as printed.',
     ...(categories.length
       ? [
           '- categoryId: the best product category for the line, one of:',
           ...categories.map((c) => `  ${c.id} = ${c.name}`),
-          '  Pfand, bags and discounts go to the category that fits best, or "other".',
+          ...(categories.some((c) => c.id === DEPOSIT_PRODUCT_ID)
+            ? [`  Pfand and Leergut lines always go to "${DEPOSIT_PRODUCT_ID}".`]
+            : []),
+          '  A discount line (Preisvorteil, Rabatt, Coupon) gets the category of the product it is printed under.',
+          '  Bags go to the category that fits best, or "other".',
         ]
       : []),
     'If the image is not a receipt, return an empty lines array.',
