@@ -18,6 +18,8 @@ import type { BankSyncState } from '../../domain/bankSync';
 import { BankImportService } from './BankImportService';
 import { ExpenseService } from './ExpenseService';
 import { ReceiptService } from './ReceiptService';
+import { InMemoryPendingScanStore } from '../../adapters/out/memory/InMemoryPendingScanStore';
+import { MAX_PENDING_SCANS } from '../../domain/pendingScan';
 
 const seqIds = () => {
   let n = 0;
@@ -57,8 +59,12 @@ describe('ReceiptService', () => {
     const expenses = new InMemoryExpenseRepository();
     const lines = new InMemoryRecordStore<ReceiptLineRecord>();
     const corrections = new InMemoryRecordStore<ReceiptCorrection>();
+    const pending = new InMemoryPendingScanStore();
+    const clock = { now: new Date('2026-12-29T10:00:00Z') };
     const svc = new ReceiptService({
       parser: { parse: async () => parsed },
+      pending,
+      now: () => clock.now,
       images: new InMemoryImageStore(),
       expenses,
       lines,
@@ -67,7 +73,7 @@ describe('ReceiptService', () => {
       productCategories: new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES),
       ids: seqIds(),
     });
-    return { svc, expenses, lines, corrections };
+    return { svc, expenses, lines, corrections, pending, clock };
   };
   const ticket: ParsedReceipt = {
     merchant: 'Lidl',
@@ -79,6 +85,18 @@ describe('ReceiptService', () => {
     ],
     rawText: '',
   };
+
+  it("uses the parser's category when it is a known one", async () => {
+    const { svc } = setup({
+      ...ticket,
+      lines: [
+        { ...ticket.lines[0], productCategoryId: 'drinks' },
+        { ...ticket.lines[1], productCategoryId: 'made-up' },
+      ],
+    });
+    const r = await svc.scan(new Blob(['x']));
+    expect(r.lines.map((l) => l.productCategoryId)).toEqual(['drinks', 'bakery']);
+  });
 
   it('pre-fills product categories on scan', async () => {
     const { svc } = setup(ticket);
@@ -110,6 +128,57 @@ describe('ReceiptService', () => {
     await svc.recategorizeLine(milk.id, 'drinks');
     expect((await svc.scan(img)).lines[0].productCategoryId).toBe('drinks');
     await expect(svc.recategorizeLine(milk.id, 'nope')).rejects.toThrow();
+  });
+});
+
+describe('ReceiptService pending scans', () => {
+  const setup = () => {
+    const pending = new InMemoryPendingScanStore();
+    const clock = { now: new Date('2026-12-29T10:00:00Z') };
+    const svc = new ReceiptService({
+      parser: { parse: async () => ({ lines: [], rawText: '' }) },
+      pending,
+      now: () => clock.now,
+      images: new InMemoryImageStore(),
+      expenses: new InMemoryExpenseRepository(),
+      lines: new InMemoryRecordStore<ReceiptLineRecord>(),
+      corrections: new InMemoryRecordStore<ReceiptCorrection>(),
+      categories: new StaticCategoryRepository(),
+      productCategories: new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES),
+      ids: seqIds(),
+    });
+    return { svc, clock };
+  };
+
+  it('keeps photos newest first and returns their image', async () => {
+    const { svc, clock } = setup();
+    const a = await svc.queueScan(new Blob(['a']), 'offline');
+    clock.now = new Date('2026-12-29T11:00:00Z');
+    const b = await svc.queueScan(new Blob(['bb']));
+    expect((await svc.pendingScans()).map((s) => s.id)).toEqual([b.id, a.id]);
+    expect(a).toMatchObject({ sizeBytes: 1, reason: 'offline' });
+    expect(await (await svc.pendingImage(b.id))!.text()).toBe('bb');
+  });
+
+  it('refuses a new photo when the queue is full', async () => {
+    const { svc } = setup();
+    for (let i = 0; i < MAX_PENDING_SCANS; i++) await svc.queueScan(new Blob(['x']));
+    await expect(svc.queueScan(new Blob(['x']))).rejects.toThrow(/already waiting/);
+    expect(await svc.pendingScans()).toHaveLength(MAX_PENDING_SCANS);
+  });
+
+  it('deletes photos one by one, all at once, and after the age limit', async () => {
+    const { svc, clock } = setup();
+    const old = await svc.queueScan(new Blob(['x']));
+    clock.now = new Date('2027-01-20T10:00:00Z');
+    const keep = await svc.queueScan(new Blob(['x']));
+    const gone = await svc.queueScan(new Blob(['x']));
+    await svc.removePendingScan(gone.id);
+    clock.now = new Date('2027-02-01T10:00:00Z'); // `old` is now 34 days old
+    expect((await svc.pendingScans()).map((s) => s.id)).toEqual([keep.id]);
+    expect(await svc.pendingImage(old.id)).toBeUndefined();
+    await svc.clearPendingScans();
+    expect(await svc.pendingScans()).toEqual([]);
   });
 });
 

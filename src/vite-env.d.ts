@@ -6,3 +6,6 @@ interface ImportMetaEnv {
   /** Deployment id of the comdirect relay Apps Script (API executable). Unset = no comdirect pull. */
   readonly VITE_COMDIRECT_SCRIPT_ID?: string;
 }
+
+/** True in `npm run dev` when GEMINI_API_KEY is set in .env.local (see vite.config.ts). */
+declare const __GEMINI_DEV_PROXY__: boolean;

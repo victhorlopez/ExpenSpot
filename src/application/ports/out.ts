@@ -6,6 +6,7 @@ import type { Category } from '../../domain/category';
 import type { CategoryAlert } from '../../domain/categoryAlerts';
 import type { CategoryRule } from '../../domain/categoryRules';
 import type { Expense } from '../../domain/expense';
+import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptCorrection, ReceiptLineRecord } from '../../domain/receipt';
 
 /** A flat collection of records with a string id: one sheet tab, one localStorage key. */
@@ -36,8 +37,31 @@ export interface ReceiptImageStore {
 }
 
 export interface ReceiptParser {
-  /** May report progress between 0 and 1 while it works. */
-  parse(image: Blob, onProgress?: (fraction: number) => void): Promise<ParsedReceipt>;
+  /**
+   * Reads the ticket. When categories are given, the parser may set each line's
+   * productCategoryId to one of their ids.
+   */
+  parse(image: Blob, categories: readonly Pick<Category, 'id' | 'name'>[]): Promise<ParsedReceipt>;
+}
+
+/**
+ * Thrown by a ReceiptParser when the failure is temporary (offline, service busy,
+ * quota used up), so the photo is worth keeping and retrying later.
+ */
+export class ReceiptParserUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReceiptParserUnavailableError';
+  }
+}
+
+/** Ticket photos waiting to be read, kept on this device only. */
+export interface PendingScanStore {
+  list(): Promise<PendingScan[]>;
+  add(scan: PendingScan, image: Blob): Promise<void>;
+  image(id: string): Promise<Blob | undefined>;
+  remove(id: string): Promise<void>;
+  clear(): Promise<void>;
 }
 
 /** A transaction as delivered by any bank, before classification. */

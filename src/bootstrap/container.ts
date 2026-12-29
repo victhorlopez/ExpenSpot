@@ -9,7 +9,11 @@ import { LocalStorageRecordStore } from '../adapters/out/local/LocalStorageRecor
 import { InMemoryImageStore } from '../adapters/out/memory/InMemoryImageStore';
 import { InMemoryRecordStore } from '../adapters/out/memory/InMemoryRecordStore';
 import { StaticCategoryRepository } from '../adapters/out/memory/StaticCategoryRepository';
-import { TesseractReceiptParser } from '../adapters/out/ocr/TesseractReceiptParser';
+import { GeminiReceiptParser } from '../adapters/out/gemini/GeminiReceiptParser';
+import { shrinkImage } from '../adapters/out/gemini/shrinkImage';
+import { geminiViaAppsScript, geminiViaDevProxy } from '../adapters/out/gemini/transports';
+import { IndexedDbPendingScanStore } from '../adapters/out/local/IndexedDbPendingScanStore';
+import { InMemoryPendingScanStore } from '../adapters/out/memory/InMemoryPendingScanStore';
 import type {
   AnalyticsUseCases,
   BankImportUseCases,
@@ -28,7 +32,9 @@ import type {
   ExpenseRepository,
   ReceiptCorrectionRepository,
   ReceiptLineRepository,
+  ReceiptParser,
 } from '../application/ports/out';
+import { ReceiptParserUnavailableError } from '../application/ports/out';
 import { AnalyticsService } from '../application/services/AnalyticsService';
 import { CategoryAlertService } from '../application/services/CategoryAlertService';
 import { CategoryRuleService } from '../application/services/CategoryRuleService';
@@ -168,17 +174,19 @@ export const createServices = ({
   const productCategories = new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES);
   const ids = new RandomIdGenerator();
   const bankConnectors: BankConnector[] = [];
-  // comdirect pulls need the Apps Script relay, which runs with the Google sign-in.
-  const comdirectScript = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
-  if (!demo && google && comdirectScript)
-    bankConnectors.push(new ComdirectConnector(appsScriptRelay(google.accessToken, comdirectScript)));
+  // comdirect pulls and Gemini ticket reading go through the Apps Script relay,
+  // which runs with the Google sign-in.
+  const relayScript = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
+  if (!demo && google && relayScript)
+    bankConnectors.push(new ComdirectConnector(appsScriptRelay(google.accessToken, relayScript)));
 
   return {
     expenses: new ExpenseService(stores.expenses, categories, ids, stores.rules),
     rules: new CategoryRuleService({ rules: stores.rules, categories, expenses: stores.expenses, ids }),
     alerts: new CategoryAlertService({ alerts: stores.alerts, categories, expenses: stores.expenses, ids }),
     receipts: new ReceiptService({
-      parser: new TesseractReceiptParser(),
+      parser: receiptParser(google, relayScript),
+      pending: demo ? new InMemoryPendingScanStore() : new IndexedDbPendingScanStore(),
       images: new InMemoryImageStore(),
       expenses: stores.expenses,
       lines: stores.lines,
@@ -202,5 +210,19 @@ export const createServices = ({
     ]),
     demo,
     sheetUrl: demo ? undefined : google?.sheetUrl,
+  };
+};
+
+/** Gemini through the relay when signed in, or the dev proxy in `npm run dev`. */
+const receiptParser = (google: GoogleData | undefined, relayScript: string | undefined): ReceiptParser => {
+  if (__GEMINI_DEV_PROXY__) return new GeminiReceiptParser(geminiViaDevProxy, shrinkImage);
+  if (google && relayScript)
+    return new GeminiReceiptParser(geminiViaAppsScript(google.accessToken, relayScript), shrinkImage);
+  return {
+    parse: async () => {
+      throw new ReceiptParserUnavailableError(
+        relayScript ? 'Sign in with Google to read tickets.' : 'Ticket reading is not set up in this build.',
+      );
+    },
   };
 };

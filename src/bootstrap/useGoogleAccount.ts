@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { clearPendingScansOnDevice } from '../adapters/out/local/IndexedDbPendingScanStore';
 import { GoogleAuth, type GoogleSession, type GoogleUser } from '../adapters/out/google/GoogleAuth';
 import { openGoogleStores, type GoogleData } from './container';
 
@@ -77,6 +78,8 @@ export const useGoogleAccount = (): GoogleAccount => {
 
   const signOut = useCallback(() => {
     auth?.signOut(session);
+    // Waiting ticket photos belong to the signed-in person; don't leave them behind.
+    void clearPendingScansOnDevice().catch(() => undefined);
     setSession(null);
     setGoogle(undefined);
   }, [session]);

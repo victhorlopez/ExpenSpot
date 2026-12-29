@@ -1,5 +1,5 @@
 /**
- * ExpenSpot comdirect relay.
+ * ExpenSpot relay: comdirect banking requests and Gemini ticket reading.
  *
  * Browsers may not call api.comdirect.de (it refuses cross-site requests), so the
  * ExpenSpot page asks this script to forward each request, through the Apps Script
@@ -44,4 +44,28 @@ function relay(req) {
     if (RETURNED_HEADERS.indexOf(k.toLowerCase()) >= 0) out[k.toLowerCase()] = String(all[k]);
   });
   return { status: res.getResponseCode(), headers: out, body: res.getContentText() };
+}
+
+/**
+ * Reads a ticket photo with Gemini. The API key is kept in this script's
+ * Script Properties (GEMINI_API_KEY), so it never reaches the browser.
+ * Only generateContent on Gemini models is forwarded; nothing is stored.
+ */
+var GEMINI_MODEL = /^gemini-[a-z0-9.\-]+$/;
+
+function gemini(model, request) {
+  if (typeof model !== 'string' || !GEMINI_MODEL.test(model)) throw new Error('Model not allowed: ' + model);
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!key) throw new Error('GEMINI_API_KEY is not set in the relay script properties.');
+  var res = UrlFetchApp.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+    {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify(request),
+      muteHttpExceptions: true,
+    }
+  );
+  return { status: res.getResponseCode(), body: res.getContentText() };
 }

@@ -5,6 +5,7 @@ import type { AlertPeriod, AlertStatus, CategoryAlert } from '../../domain/categ
 import type { BackfillChange, BackfillScope, CategoryRule, RuleField, RuleMatch } from '../../domain/categoryRules';
 import type { Expense } from '../../domain/expense';
 import type { Period } from '../../domain/period';
+import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptLineRecord } from '../../domain/receipt';
 import type { BankCredentials, BankImportInput, TanHandler } from './out';
 
@@ -67,12 +68,20 @@ export interface CategoryAlertUseCases {
 
 export interface ReceiptUseCases {
   /** Reads a photo and pre-fills categories; nothing is saved until confirm(). */
-  scan(image: Blob, onProgress?: (fraction: number) => void): Promise<ParsedReceipt>;
+  scan(image: Blob): Promise<ParsedReceipt>;
   /** Saves the ticket as one expense plus one record per line, and learns from edits. */
   confirm(image: Blob, receipt: ParsedReceipt, categoryId?: string): Promise<Expense>;
   lines(expenseId?: string): Promise<ReceiptLineRecord[]>;
   recategorizeLine(lineId: string, productCategoryId: string): Promise<ReceiptLineRecord>;
   productCategories(): Promise<Category[]>;
+
+  /** Keeps a photo on this device to read later. Throws when the queue is full. */
+  queueScan(image: Blob, reason?: string): Promise<PendingScan>;
+  /** Photos waiting to be read, newest first; drops those past the age limit. */
+  pendingScans(): Promise<PendingScan[]>;
+  pendingImage(id: string): Promise<Blob | undefined>;
+  removePendingScan(id: string): Promise<void>;
+  clearPendingScans(): Promise<void>;
 }
 
 export interface ImportResult {

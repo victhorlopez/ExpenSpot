@@ -22,7 +22,7 @@ src/
     services/          Use-case implementations, depend only on ports
   adapters/
     in/ui/             React UI (driving adapter)
-    out/               Storage, OCR, bank connectors... (driven adapters)
+    out/               Storage, Gemini ticket reading, bank connectors... (driven adapters)
   bootstrap/container.ts  Composition root: wires adapters to ports
 ```
 
@@ -64,10 +64,31 @@ To enable it, deploy `apps-script/Relay.gs` as an API executable in the same
 Cloud project as the OAuth client, then set its deployment ID as
 `VITE_COMDIRECT_SCRIPT_ID` (locally) or the `COMDIRECT_SCRIPT_ID` Actions variable.
 
+## Ticket scanning (Gemini)
+
+Ticket photos are read by Google's Gemini API (free tier, `gemini-3.5-flash-lite`,
+falling back to `gemini-3.5-flash` when busy). Gemini also picks a product category
+for each line from the app's list; your own corrections still take priority.
+The photo is sent to Google, which may use free-tier data to improve its models;
+the app asks for consent before the first scan.
+
+The API key is never in the browser bundle:
+
+- **Production:** the same Apps Script relay calls Gemini. In the script editor,
+  *Project Settings → Script properties*, add `GEMINI_API_KEY`, then redeploy.
+  Scanning needs Google sign-in.
+- **Local dev:** put `GEMINI_API_KEY=...` (no `VITE_` prefix) in `.env.local`;
+  `npm run dev` proxies `/gemini-dev` to Gemini and adds the key server-side.
+
+If a photo can't be read (offline, Gemini busy, quota used up), it is kept in this
+browser's IndexedDB and listed on the Receipts page to read later. Waiting photos
+can be deleted one by one or all at once, are removed after 30 days and on sign-out,
+and at most 20 are kept.
+
 ## Roadmap
 
 1. Skeleton with local storage ✅
 2. Google sign-in + Google Sheets storage ✅
-3. Receipt photo + OCR + supermarket parsers
+3. Receipt photo + Gemini reading ✅
 4. Bank API pull ✅ (auto-categorisation to come)
 5. Profiles and dashboard

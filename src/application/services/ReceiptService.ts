@@ -2,6 +2,11 @@ import { loadCategorizer } from './categorizer';
 import { classify } from '../../domain/classifier';
 import type { Expense } from '../../domain/expense';
 import { money } from '../../domain/money';
+import {
+  isPendingScanExpired,
+  MAX_PENDING_SCANS,
+  type PendingScan,
+} from '../../domain/pendingScan';
 import { OTHER_PRODUCT_ID } from '../../domain/productCategory';
 import {
   correctionId,
@@ -17,6 +22,7 @@ import type {
   CategoryRuleRepository,
   ExpenseRepository,
   IdGenerator,
+  PendingScanStore,
   ReceiptCorrectionRepository,
   ReceiptImageStore,
   ReceiptLineRepository,
@@ -33,34 +39,82 @@ export interface ReceiptServiceDeps {
   rules?: CategoryRuleRepository;
   productCategories: CategoryRepository;
   ids: IdGenerator;
+  pending: PendingScanStore;
   today?: () => string;
+  now?: () => Date;
 }
 
 export class ReceiptService implements ReceiptUseCases {
   private readonly today: () => string;
+  private readonly now: () => Date;
 
   constructor(private readonly d: ReceiptServiceDeps) {
     this.today = d.today ?? (() => new Date().toISOString().slice(0, 10));
+    this.now = d.now ?? (() => new Date());
+  }
+
+  async queueScan(image: Blob, reason?: string): Promise<PendingScan> {
+    const waiting = await this.pendingScans();
+    if (waiting.length >= MAX_PENDING_SCANS)
+      throw new Error(
+        `${MAX_PENDING_SCANS} photos are already waiting. Read or delete some before saving another.`,
+      );
+    const scan: PendingScan = {
+      id: this.d.ids.next(),
+      createdAt: this.now().toISOString(),
+      sizeBytes: image.size,
+      reason,
+    };
+    await this.d.pending.add(scan, image);
+    return scan;
+  }
+
+  async pendingScans(): Promise<PendingScan[]> {
+    const all = await this.d.pending.list();
+    const now = this.now();
+    const expired = all.filter((s) => isPendingScanExpired(s, now));
+    await Promise.all(expired.map((s) => this.d.pending.remove(s.id)));
+    return all
+      .filter((s) => !expired.includes(s))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  pendingImage(id: string) {
+    return this.d.pending.image(id);
+  }
+
+  removePendingScan(id: string) {
+    return this.d.pending.remove(id);
+  }
+
+  clearPendingScans() {
+    return this.d.pending.clear();
   }
 
   productCategories() {
     return this.d.productCategories.list();
   }
 
-  async scan(image: Blob, onProgress?: (fraction: number) => void): Promise<ParsedReceipt> {
-    const [parsed, corrections, productCats] = await Promise.all([
-      this.d.parser.parse(image, onProgress),
+  async scan(image: Blob): Promise<ParsedReceipt> {
+    const [corrections, productCats] = await Promise.all([
       this.d.corrections.list(),
       this.d.productCategories.list(),
     ]);
+    const parsed = await this.d.parser.parse(
+      image,
+      productCats.map((c) => ({ id: c.id, name: c.name })),
+    );
     const known = new Map(corrections.map((c) => [c.id, c]));
+    const valid = new Set(productCats.map((c) => c.id));
     const merchant = parsed.merchant ?? '';
     return {
       ...parsed,
       lines: parsed.lines.map((l): ReceiptLine => {
+        // The user's own corrections win, then the parser's pick, then keywords.
         const fix = l.ocrText ? known.get(correctionId(merchant, l.ocrText)) : undefined;
         if (fix) return { ...l, description: fix.description, productCategoryId: fix.productCategoryId };
-        return { ...l, productCategoryId: l.productCategoryId ?? this.productCategoryFor(l.description, productCats) };
+        const picked = l.productCategoryId && valid.has(l.productCategoryId) ? l.productCategoryId : undefined;
+        return { ...l, productCategoryId: picked ?? this.productCategoryFor(l.description, productCats) };
       }),
     };
   }

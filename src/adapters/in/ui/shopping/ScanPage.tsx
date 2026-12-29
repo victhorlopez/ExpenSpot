@@ -1,6 +1,7 @@
 import { Banner, Button, Card, IconButton, Select, Table, TBody, Td, TextField, TFoot, Th, THead, Tr } from '@kit';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { ReceiptParserUnavailableError } from '../../../../application/ports/out';
 import type { Category } from '../../../../domain/category';
 import { money, parseAmountToCents } from '../../../../domain/money';
 import { OTHER_PRODUCT_ID } from '../../../../domain/productCategory';
@@ -19,30 +20,47 @@ interface DraftLine {
 
 const toInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
-/** Rotates a photo by quarter turns on a canvas so the user can fix sideways pictures before OCR. */
-const rotate = async (image: Blob, turns: number): Promise<Blob> => {
-  if (turns % 4 === 0) return image;
+const CONSENT_KEY = 'expenspot:gemini-consent';
+const MAX_SIDE = 1600;
+
+/**
+ * Applies the user's quarter turns and scales the photo down to MAX_SIDE, so what is
+ * sent to Gemini (or kept on the device to retry) is a few hundred KB, not several MB.
+ */
+const prepare = async (image: Blob, turns: number): Promise<Blob> => {
   const bmp = await createImageBitmap(image);
+  const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height, 1));
+  if (turns % 4 === 0 && scale === 1 && image.type === 'image/jpeg') {
+    bmp.close();
+    return image;
+  }
+  const w = Math.round(bmp.width * scale);
+  const h = Math.round(bmp.height * scale);
   const c = document.createElement('canvas');
   const odd = turns % 2 === 1;
-  c.width = odd ? bmp.height : bmp.width;
-  c.height = odd ? bmp.width : bmp.height;
+  c.width = odd ? h : w;
+  c.height = odd ? w : h;
   const ctx = c.getContext('2d')!;
   ctx.translate(c.width / 2, c.height / 2);
   ctx.rotate((turns * Math.PI) / 2);
-  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  ctx.drawImage(bmp, -w / 2, -h / 2, w, h);
   bmp.close();
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not rotate'))), 'image/jpeg', 0.92));
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not prepare the photo'))), 'image/jpeg', 0.85));
 };
 
 /** Upload → read → review and correct → save. Nothing is saved before "Save ticket". */
 export const ScanPage = () => {
   const { receipts } = useServices();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const pendingId = params.get('pending');
+  const [consented, setConsented] = useState(() => localStorage.getItem(CONSENT_KEY) === 'yes');
+  const [askConsent, setAskConsent] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [file, setFile] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string>();
   const [turns, setTurns] = useState(0);
-  const [progress, setProgress] = useState<number | null>(null);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cats, setCats] = useState<Category[]>([]);
   const [parsed, setParsed] = useState<ParsedReceipt | null>(null);
@@ -53,6 +71,15 @@ export const ScanPage = () => {
   const [showRaw, setShowRaw] = useState(false);
 
   useEffect(() => void receipts.productCategories().then(setCats), [receipts]);
+  // Opened from the "waiting to be read" list: load that photo from the device.
+  useEffect(() => {
+    if (!pendingId) return;
+    receipts.pendingImage(pendingId).then((img) => {
+      if (img) setFile(img);
+      else setError('That photo is no longer on this device.');
+    });
+  }, [pendingId, receipts]);
+
   useEffect(() => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -60,13 +87,17 @@ export const ScanPage = () => {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const read = async () => {
+  const read = async (agreed = consented) => {
     if (!file) return;
+    if (!agreed) return setAskConsent(true);
+    setAskConsent(false);
     setError(null);
-    setProgress(0);
+    setNotice(null);
+    setReading(true);
+    let image: Blob = file;
     try {
-      const image = await rotate(file, turns);
-      const r = await receipts.scan(image, setProgress);
+      image = await prepare(file, turns);
+      const r = await receipts.scan(image);
       setParsed(r);
       setMerchant(r.merchant ?? '');
       setDate(r.date ?? new Date().toISOString().slice(0, 10));
@@ -83,10 +114,28 @@ export const ScanPage = () => {
       );
       if (r.lines.length === 0) setError('No product lines were recognised. Try a sharper, straight photo, or add the lines by hand.');
     } catch (e) {
-      setError(`Could not read the ticket: ${(e as Error).message}`);
+      if (e instanceof ReceiptParserUnavailableError && !pendingId) {
+        // Temporary problem: keep the photo on this device so it can be read later.
+        try {
+          await receipts.queueScan(image, e.message);
+          setNotice(`${e.message} The photo is saved on this device; read it later from Receipts.`);
+          setFile(null);
+          setPreview(undefined);
+        } catch (qe) {
+          setError(`${e.message} ${(qe as Error).message}`);
+        }
+      } else {
+        setError(`Could not read the ticket: ${(e as Error).message}`);
+      }
     } finally {
-      setProgress(null);
+      setReading(false);
     }
+  };
+
+  const agree = () => {
+    localStorage.setItem(CONSENT_KEY, 'yes');
+    setConsented(true);
+    void read(true);
   };
 
   const update = (key: number, patch: Partial<DraftLine>) =>
@@ -116,6 +165,7 @@ export const ScanPage = () => {
         lines: receiptLines,
         rawText: parsed?.rawText ?? '',
       });
+      if (pendingId) await receipts.removePendingScan(pendingId);
       navigate(`/shopping/receipts?from=${date.slice(0, 7)}`);
     } catch (e) {
       setError((e as Error).message);
@@ -162,15 +212,34 @@ export const ScanPage = () => {
             <div className="row">
               <Button variant="outlined" onClick={() => setTurns((t) => (t + 3) % 4)} aria-label="Rotate left">⟲ Rotate</Button>
               <Button variant="outlined" onClick={() => setTurns((t) => (t + 1) % 4)} aria-label="Rotate right">⟳ Rotate</Button>
-              <Button disabled={progress !== null} onClick={read}>
-                {progress !== null ? `Reading… ${Math.round(progress * 100)}%` : parsed ? 'Read again' : 'Read ticket'}
+              <Button disabled={reading} onClick={() => void read()}>
+                {reading ? 'Reading…' : parsed ? 'Read again' : 'Read ticket'}
               </Button>
             </div>
-            <p className="muted small">Text is read on this device. The first scan downloads the German text model (a few MB), later scans reuse it.</p>
+            <p className="muted small">
+              The photo is sent to Google Gemini to read the lines. If that fails, it is kept on this device to retry.
+            </p>
           </>
         )}
       </Card>
 
+      {askConsent && (
+        <Banner tone="warning">
+          <p>
+            Tickets are read by Google Gemini (free tier). The photo is sent to Google, which may use it to improve its
+            models. Nothing else from ExpenSpot is sent.
+          </p>
+          <div className="row">
+            <Button onClick={agree}>Agree and read</Button>
+            <Button variant="text" onClick={() => setAskConsent(false)}>Cancel</Button>
+          </div>
+        </Banner>
+      )}
+      {notice && (
+        <Banner tone="info">
+          {notice} <Link to="/shopping/receipts">Go to receipts</Link>
+        </Banner>
+      )}
       {error && <Banner tone="error">{error}</Banner>}
 
       {parsed && (
@@ -225,7 +294,7 @@ export const ScanPage = () => {
           )}
           <div className="row">
             <Button disabled={!receiptLines.length} onClick={save}>Save ticket</Button>
-            <Button variant="text" onClick={() => setShowRaw((v) => !v)}>{showRaw ? 'Hide' : 'Show'} recognised text</Button>
+            <Button variant="text" onClick={() => setShowRaw((v) => !v)}>{showRaw ? 'Hide' : 'Show'} Gemini's answer</Button>
           </div>
           {showRaw && <pre className="raw">{parsed.rawText || '(no text recognised)'}</pre>}
         </Card>
