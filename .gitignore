@@ -4,3 +4,4 @@ dist
 .env*
 !.env.example
 comdirect_rest_api_swagger.json
+*.tsbuildinfo
