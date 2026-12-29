@@ -1,4 +1,5 @@
 import { Button } from '@kit';
+import { useEffect, useState } from 'react';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
@@ -21,15 +22,27 @@ const useKeepPeriod = () => {
   return (path: string) => (s ? `${path}?${s}` : path);
 };
 
-type Props = { onToggleDemo: () => void; account: GoogleAccount };
+type Props = { account: GoogleAccount };
 
-const Nav = ({ onToggleDemo, account }: Props) => {
-  const { demo, sheetUrl } = useServices();
+const Nav = ({ account }: Props) => {
+  const { sheetUrl } = useServices();
   const to = useKeepPeriod();
   const bankSync = useBankSync();
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [pathname]);
   return (
-    <header className="topbar">
+    <header className={`topbar ${menuOpen ? 'menu-open' : ''}`}>
       <div className="brand"><span className="brand-mark" aria-hidden>€</span>ExpenSpot</div>
+      <button
+        type="button"
+        className="menu-toggle"
+        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((o) => !o)}
+      >
+        {menuOpen ? '✕' : '☰'}
+      </button>
       <nav>
         <NavLink to={to('/')} end>Overview</NavLink>
         <NavLink to={to('/transactions')}>Transactions</NavLink>
@@ -38,25 +51,39 @@ const Nav = ({ onToggleDemo, account }: Props) => {
         <NavLink to={to('/shopping')} end>Shopping</NavLink>
         <NavLink to={to('/shopping/receipts')}>Receipts</NavLink>
       </nav>
+      <div className="topbar-actions">
       {bankSync.available && (
         <Button variant="text" size="sm" onClick={bankSync.open}>
           Pull transactions
         </Button>
       )}
-      {!account.google && (
-        <Button variant={demo ? 'tonal' : 'text'} size="sm" onClick={onToggleDemo}>
-          {demo ? 'Demo data · exit' : 'Try demo data'}
-        </Button>
-      )}
       <AccountButton account={account} sheetUrl={sheetUrl} />
+      </div>
     </header>
   );
 };
 
-export const App = ({ onToggleDemo, account }: Props) => (
+const DemoBanner = ({ account }: Props) => {
+  const { demo } = useServices();
+  if (!demo) return null;
+  const { state, signIn } = account;
+  return (
+    <div className="demo-banner" role="note">
+      <span>
+        <strong>You're viewing sample data.</strong> Sign in with Google to track your own expenses.
+      </span>
+      {state.status === 'signed-out' && (
+        <Button variant="tonal" size="sm" onClick={signIn}>Sign in</Button>
+      )}
+    </div>
+  );
+};
+
+export const App = ({ account }: Props) => (
   <HashRouter>
     <BankSyncProvider>
-      <Nav onToggleDemo={onToggleDemo} account={account} />
+      <Nav account={account} />
+      <DemoBanner account={account} />
       <main>
         <Routes>
           <Route path="/" element={<DashboardPage key="expenses" sourceId="expenses" />} />

@@ -86,7 +86,7 @@ const EmptyState = ({ sourceId }: { sourceId: string }) => {
         <p className="muted">
           {shopping
             ? 'Scan a supermarket ticket to see what you spend on groceries, product by product.'
-            : 'Add your first expense, or try the app with demo data from the menu.'}
+            : 'Add your first expense to get started.'}
         </p>
         <Button asChild>
           <Link to={shopping ? '/shopping/scan' : '/transactions'}>{shopping ? 'Scan a ticket' : 'Add an expense'}</Link>

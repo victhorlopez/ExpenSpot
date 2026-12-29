@@ -1,4 +1,4 @@
-import { StrictMode, useMemo, useState } from 'react';
+import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './adapters/in/ui/App';
 import { ServicesProvider } from './adapters/in/ui/ServicesContext';
@@ -15,12 +15,12 @@ for (const key of Object.keys(localStorage)) {
 }
 
 const DEMO_KEY = 'expenspot:demo';
-// Demo data is on by default when signed out; ?demo=0 or ?demo=1 overrides it for the session.
+// Demo data is shown when signed out; ?demo=0 (or ?demo=1 to undo) switches to local-only data for the session.
 const demoParam = new URLSearchParams(location.search).get('demo');
 if (demoParam === '0' || demoParam === '1') sessionStorage.setItem(DEMO_KEY, demoParam);
 
 const Root = () => {
-  const [demo, setDemo] = useState(() => sessionStorage.getItem(DEMO_KEY) !== '0');
+  const demo = sessionStorage.getItem(DEMO_KEY) !== '0';
   const account = useGoogleAccount();
   // Signed-in users always see their own data, never the demo.
   const showDemo = demo && !account.google;
@@ -28,14 +28,9 @@ const Root = () => {
     () => createServices({ demo: showDemo, google: account.google }),
     [showDemo, account.google],
   );
-  const toggle = () => {
-    const next = !showDemo;
-    sessionStorage.setItem(DEMO_KEY, next ? '1' : '0');
-    setDemo(next);
-  };
   return (
     <ServicesProvider services={services}>
-      <App key={`${showDemo}:${services.sheetUrl ?? 'local'}`} onToggleDemo={toggle} account={account} />
+      <App key={`${showDemo}:${services.sheetUrl ?? 'local'}`} account={account} />
     </ServicesProvider>
   );
 };

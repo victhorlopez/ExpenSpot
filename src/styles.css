@@ -53,6 +53,11 @@ a:not([data-slot]) { color: var(--accent); }
 .account-status { color: var(--text-secondary); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-link { color: var(--md-sys-color-primary); font-weight: 500; text-decoration: none; }
 .account-error { color: var(--md-sys-color-error); }
+.demo-banner { display: flex; align-items: center; justify-content: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 1rem; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-size: 0.9rem; text-align: center; }
+.menu-toggle { display: none; }
+@media (max-width: 760px) { .menu-toggle { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 1.3rem; cursor: pointer; } .menu-toggle:hover { background: var(--hover); } }
+.topbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.topbar nav a { white-space: nowrap; }
 .topbar nav a.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 
 .page { display: grid; gap: 1rem; }
@@ -127,3 +132,18 @@ a:not([data-slot]) { color: var(--accent); }
 .row.end { justify-content: flex-end; }
 .small { font-size: 0.8rem; }
 .phototan { max-width: 100%; image-rendering: pixelated; justify-self: center; }
+
+@media (max-width: 760px) {
+  .topbar { display: grid; grid-template-columns: 1fr auto; gap: 0; padding: 0.5rem 0.75rem; }
+  .topbar nav, .topbar-actions { display: none; grid-column: 1 / -1; }
+  .topbar.menu-open nav { display: flex; flex-direction: column; gap: 0.15rem; padding-top: 0.75rem; }
+  .topbar.menu-open nav a { padding: 0.7rem 1rem; font-size: 1rem; }
+  .topbar.menu-open .topbar-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem; padding: 0.75rem 0 0.25rem; margin-top: 0.5rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+  .topbar-actions .account { flex-wrap: wrap; justify-content: space-between; }
+  .page-head { gap: 0.5rem; }
+  .page-head h1 { font-size: 1.35rem; margin: 0; }
+  .period-picker { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; width: 100%; }
+  .period-picker .stepper { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+  .period-picker .stepper input { min-width: 0; flex: 1; }
+  .period-picker .period-label { justify-self: end; align-self: center; font-size: 0.8rem; }
+}
