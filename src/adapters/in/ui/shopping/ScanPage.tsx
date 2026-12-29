@@ -1,5 +1,5 @@
 import { Banner, Button, Card, IconButton, Select, Table, TBody, Td, TextField, TFoot, Th, THead, Tr } from '@kit';
-import { useEffect, useState } from 'react';
+import { type ChangeEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ReceiptParserUnavailableError } from '../../../../application/ports/out';
 import type { Category } from '../../../../domain/category';
@@ -142,6 +142,17 @@ export const ScanPage = () => {
     }
   };
 
+  const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) {
+      setFile(f);
+      setTurns(0);
+      setParsed(null);
+      setLines([]);
+    }
+  };
+
   /** Skip the photo: open the review table empty, to type the ticket in. */
   const enterByHand = () => {
     const blank: ParsedReceipt = { lines: [], rawText: '' };
@@ -239,22 +250,14 @@ export const ScanPage = () => {
             <>
               <Button asChild variant={file ? 'outlined' : 'filled'}>
                 <label>
-                  {file ? 'Choose another photo' : 'Take or choose a photo'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    hidden
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        setFile(f);
-                        setTurns(0);
-                        setParsed(null);
-                        setLines([]);
-                      }
-                    }}
-                  />
+                  {file ? 'Take another photo' : 'Take a photo'}
+                  <input type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
+                </label>
+              </Button>
+              <Button asChild variant="outlined">
+                <label>
+                  Choose from gallery
+                  <input type="file" accept="image/*" hidden onChange={pickPhoto} />
                 </label>
               </Button>
             </>
