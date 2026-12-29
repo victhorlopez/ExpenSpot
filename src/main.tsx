@@ -15,21 +15,27 @@ for (const key of Object.keys(localStorage)) {
 }
 
 const DEMO_KEY = 'expenspot:demo';
-// A link like /expenspot/?demo=1 opens straight into demo mode.
-if (new URLSearchParams(location.search).get('demo') === '1') sessionStorage.setItem(DEMO_KEY, '1');
+// Demo data is on by default when signed out; ?demo=0 or ?demo=1 overrides it for the session.
+const demoParam = new URLSearchParams(location.search).get('demo');
+if (demoParam === '0' || demoParam === '1') sessionStorage.setItem(DEMO_KEY, demoParam);
 
 const Root = () => {
-  const [demo, setDemo] = useState(() => sessionStorage.getItem(DEMO_KEY) === '1');
+  const [demo, setDemo] = useState(() => sessionStorage.getItem(DEMO_KEY) !== '0');
   const account = useGoogleAccount();
-  const services = useMemo(() => createServices({ demo, google: account.google }), [demo, account.google]);
+  // Signed-in users always see their own data, never the demo.
+  const showDemo = demo && !account.google;
+  const services = useMemo(
+    () => createServices({ demo: showDemo, google: account.google }),
+    [showDemo, account.google],
+  );
   const toggle = () => {
-    const next = !demo;
+    const next = !showDemo;
     sessionStorage.setItem(DEMO_KEY, next ? '1' : '0');
     setDemo(next);
   };
   return (
     <ServicesProvider services={services}>
-      <App key={`${demo}:${services.sheetUrl ?? 'local'}`} onToggleDemo={toggle} account={account} />
+      <App key={`${showDemo}:${services.sheetUrl ?? 'local'}`} onToggleDemo={toggle} account={account} />
     </ServicesProvider>
   );
 };

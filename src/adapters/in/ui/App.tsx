@@ -43,9 +43,11 @@ const Nav = ({ onToggleDemo, account }: Props) => {
           Pull transactions
         </Button>
       )}
-      <Button variant={demo ? 'tonal' : 'text'} size="sm" onClick={onToggleDemo}>
-        {demo ? 'Demo data · exit' : 'Try demo data'}
-      </Button>
+      {!account.google && (
+        <Button variant={demo ? 'tonal' : 'text'} size="sm" onClick={onToggleDemo}>
+          {demo ? 'Demo data · exit' : 'Try demo data'}
+        </Button>
+      )}
       <AccountButton account={account} sheetUrl={sheetUrl} />
     </header>
   );
