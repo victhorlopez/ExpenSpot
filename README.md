@@ -64,6 +64,12 @@ To enable it, deploy `apps-script/Relay.gs` as an API executable in the same
 Cloud project as the OAuth client, then set its deployment ID as
 `VITE_COMDIRECT_SCRIPT_ID` (locally) or the `COMDIRECT_SCRIPT_ID` Actions variable.
 
+Optionally, store your comdirect API `client_id` and `client_secret` in the relay's
+*Project Settings → Script properties* as `COMDIRECT_CLIENT_ID` and
+`COMDIRECT_CLIENT_SECRET`, then leave those two fields empty in the login form; the
+relay fills them in. Your Zugangsnummer and PIN are always typed per pull and never
+stored, and every login still needs a TAN.
+
 ## Ticket scanning (Gemini)
 
 Ticket photos are read by Google's Gemini API (free tier, `gemini-3.5-flash-lite`,

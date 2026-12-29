@@ -54,7 +54,7 @@ const prepare = async (image: Blob, turns: number): Promise<Blob> => {
 
 /** Upload → read → review and correct → save. Nothing is saved before "Save ticket". */
 export const ScanPage = () => {
-  const { receipts } = useServices();
+  const { receipts, scanning } = useServices();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const pendingId = params.get('pending');
@@ -142,6 +142,20 @@ export const ScanPage = () => {
     }
   };
 
+  /** Skip the photo: open the review table empty, to type the ticket in. */
+  const enterByHand = () => {
+    const blank: ParsedReceipt = { lines: [], rawText: '' };
+    setFile(null);
+    setPreview(undefined);
+    setError(null);
+    setNotice(null);
+    setParsed(blank);
+    setMerchant('');
+    setDate(new Date().toISOString().slice(0, 10));
+    setTotal('');
+    setLines([{ key: Date.now(), description: '', amount: '', quantity: '', productCategoryId: OTHER_PRODUCT_ID }]);
+  };
+
   const agree = () => {
     localStorage.setItem(CONSENT_KEY, 'yes');
     setConsented(true);
@@ -185,10 +199,10 @@ export const ScanPage = () => {
 
   const dateOk = isValidIsoDate(date);
   const save = async () => {
-    if (!file || !receiptLines.length || !dateOk || saving) return;
+    if (!receiptLines.length || !dateOk || saving) return;
     setSaving(true);
     try {
-      await receipts.confirm(file, {
+      await receipts.confirm(file ?? undefined, {
         merchant: merchant.trim() || undefined,
         date,
         total: money(totalCents ?? sum),
@@ -212,30 +226,42 @@ export const ScanPage = () => {
         <Link to="/shopping/receipts">Back to receipts</Link>
       </div>
 
+      {scanning !== 'ready' && (
+        <Banner tone="info">
+          {scanning === 'sign-in'
+            ? 'Sign in with Google to read ticket photos. You can still type a ticket in by hand.'
+            : 'Reading ticket photos is not set up in this version. You can still type a ticket in by hand.'}
+        </Banner>
+      )}
       <Card>
         <div className="row">
-          <Button asChild variant={file ? 'outlined' : 'filled'}>
-            <label>
-              {file ? 'Choose another photo' : 'Take or choose a photo'}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) {
-                    setFile(f);
-                    setTurns(0);
-                    setParsed(null);
-                    setLines([]);
-                  }
-                }}
-              />
-            </label>
-          </Button>
+          {scanning === 'ready' && (
+            <>
+              <Button asChild variant={file ? 'outlined' : 'filled'}>
+                <label>
+                  {file ? 'Choose another photo' : 'Take or choose a photo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        setFile(f);
+                        setTurns(0);
+                        setParsed(null);
+                        setLines([]);
+                      }
+                    }}
+                  />
+                </label>
+              </Button>
+            </>
+          )}
+          <Button variant={scanning === 'ready' ? 'text' : 'filled'} onClick={enterByHand}>Enter by hand</Button>
         </div>
-        {preview && (
+        {scanning === 'ready' && preview && (
           <>
             <div className="preview">
               <img src={preview} alt="Ticket photo" style={{ transform: `rotate(${turns * 90}deg)` }} />

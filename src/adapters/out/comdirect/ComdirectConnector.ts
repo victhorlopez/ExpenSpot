@@ -202,7 +202,7 @@ class ComdirectSession {
       const reason = [json?.error, json?.error_description].filter(Boolean).join(': ') || res.body.slice(0, 200);
       throw new ComdirectError(
         res.status === 400 || res.status === 401
-          ? `comdirect rejected the login (${res.status} ${reason}). Check Zugangsnummer, PIN, client_id and client_secret.`
+          ? `comdirect rejected the login (${res.status} ${reason}). Check Zugangsnummer and PIN, and client_id / client_secret (typed, or COMDIRECT_CLIENT_ID / COMDIRECT_CLIENT_SECRET in the relay's Script Properties).`
           : `comdirect login failed (${res.status}): ${reason}`,
         res.status,
       );

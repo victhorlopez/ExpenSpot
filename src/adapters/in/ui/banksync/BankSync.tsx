@@ -195,9 +195,15 @@ const LoginForm = ({ onSubmit, onCancel }: { onSubmit: (f: HTMLFormElement) => v
     <form className="modal-form" onSubmit={submit} autoComplete="on">
       <TextField label="Zugangsnummer" id="username" name="username" autoComplete="username" required width="full" />
       <TextField label="PIN" id="password" name="password" type="password" autoComplete="current-password" required width="full" />
-      <TextField label="client_id" id="client_id" name="client_id" autoComplete="off" required width="full" />
-      <TextField label="client_secret" id="client_secret" name="client_secret" type="password" autoComplete="off" required width="full" />
-      <p className="muted small">Used only for this pull and never stored.</p>
+      <details>
+        <summary className="muted small">client_id / client_secret (leave empty if stored in the relay)</summary>
+        <TextField label="client_id" id="client_id" name="client_id" autoComplete="off" width="full" />
+        <TextField label="client_secret" id="client_secret" name="client_secret" type="password" autoComplete="off" width="full" />
+      </details>
+      <p className="muted small">
+        Zugangsnummer and PIN are used only for this pull and never stored. An empty client_id / client_secret is
+        filled in by your relay script from its Script Properties.
+      </p>
       <div className="row end">
         <Button variant="text" type="button" onClick={onCancel}>Cancel</Button>
         <Button type="submit">Log in</Button>

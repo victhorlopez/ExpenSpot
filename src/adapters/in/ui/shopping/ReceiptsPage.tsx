@@ -15,7 +15,7 @@ import { useServices } from '../ServicesContext';
 
 /** Scanned tickets in the period; open one to fix the category of its lines. */
 export const ReceiptsPage = () => {
-  const { receipts } = useServices();
+  const { receipts, scanning } = useServices();
   const [p, setP] = usePeriod();
   const [params] = useSearchParams();
   const category = params.get('category') ?? '';
@@ -66,7 +66,7 @@ export const ReceiptsPage = () => {
           </Chip>
         )}
         <Button asChild>
-          <Link to="/shopping/scan">Scan a ticket</Link>
+          <Link to="/shopping/scan">{scanning === 'ready' ? 'Scan a ticket' : 'Add a ticket'}</Link>
         </Button>
       </div>
       <PendingScans />

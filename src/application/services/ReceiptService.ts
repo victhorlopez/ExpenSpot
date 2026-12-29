@@ -131,10 +131,10 @@ export class ReceiptService implements ReceiptUseCases {
     return findBookingForTicket(ticket, await this.freeBookings());
   }
 
-  async confirm(image: Blob, receipt: ParsedReceipt, options: ConfirmOptions = {}): Promise<Expense> {
+  async confirm(image: Blob | undefined, receipt: ParsedReceipt, options: ConfirmOptions = {}): Promise<Expense> {
     const totalCents = receipt.total?.cents ?? linesTotalCents(receipt.lines);
     const date = receipt.date ?? this.today();
-    const imageId = await this.d.images.store(image, `receipt-${date}-${Date.now()}.jpg`);
+    const imageId = image ? await this.d.images.store(image, `receipt-${date}-${Date.now()}.jpg`) : undefined;
     const merchant = receipt.merchant?.trim() || 'Unknown store';
     const productCats = await this.d.productCategories.list();
 
@@ -143,7 +143,7 @@ export class ReceiptService implements ReceiptUseCases {
       // The bank already booked this payment: attach the lines to it, no second expense.
       const booking = (await this.freeBookings()).find((e) => e.id === options.linkTo);
       if (!booking) throw new Error('That bank booking is not available to link any more.');
-      expense = { ...booking, merchant: booking.merchant ?? merchant, receiptImageId: imageId };
+      expense = { ...booking, merchant: booking.merchant ?? merchant, ...(imageId ? { receiptImageId: imageId } : {}) };
     } else {
       const pick = options.categoryId ? undefined : await loadCategorizer(this.d);
       const history = pick ? await this.d.expenses.list() : [];

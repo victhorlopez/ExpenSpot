@@ -7,6 +7,11 @@
  * credentials and tokens only pass through in memory.
  *
  * Only comdirect's login, session and read-only banking paths are forwarded.
+ *
+ * Optional: put your comdirect API client_id and client_secret in this script's
+ * Script Properties as COMDIRECT_CLIENT_ID and COMDIRECT_CLIENT_SECRET. When the
+ * app sends them empty, they are filled in here on the way to /oauth/token, so
+ * you only type your Zugangsnummer and PIN. The PIN is never stored here.
  */
 var BASE = 'https://api.comdirect.de';
 var ALLOWED_PATH = /^\/(oauth\/token$|api\/session\/clients\/user\/v1\/sessions|api\/banking\/)/;
@@ -32,8 +37,9 @@ function relay(req) {
     muteHttpExceptions: true,
     followRedirects: false,
   };
-  if (req.body) {
-    options.payload = req.body;
+  var body = req.path === '/oauth/token' ? withStoredClient(req.body) : req.body;
+  if (body) {
+    options.payload = body;
     if (contentType) options.contentType = contentType;
   }
 
@@ -44,6 +50,24 @@ function relay(req) {
     if (RETURNED_HEADERS.indexOf(k.toLowerCase()) >= 0) out[k.toLowerCase()] = String(all[k]);
   });
   return { status: res.getResponseCode(), headers: out, body: res.getContentText() };
+}
+
+/** Fills an empty client_id / client_secret in the token form from Script Properties. */
+function withStoredClient(body) {
+  var props = PropertiesService.getScriptProperties();
+  var stored = {
+    client_id: props.getProperty('COMDIRECT_CLIENT_ID'),
+    client_secret: props.getProperty('COMDIRECT_CLIENT_SECRET'),
+  };
+  var parts = String(body || '').split('&').filter(function (p) { return p; });
+  var out = parts.map(function (p) {
+    var key = decodeURIComponent(p.split('=')[0]);
+    var value = p.indexOf('=') >= 0 ? decodeURIComponent(p.slice(p.indexOf('=') + 1).replace(/\+/g, ' ')) : '';
+    if (!(key in stored) || value) return p;
+    if (!stored[key]) throw new Error(key + ' was left empty and COMDIRECT_' + key.toUpperCase() + ' is not set in the relay script properties.');
+    return encodeURIComponent(key) + '=' + encodeURIComponent(stored[key]);
+  });
+  return out.join('&');
 }
 
 /**

@@ -86,7 +86,8 @@ export interface ReceiptUseCases {
   /** Reads a photo and pre-fills categories; nothing is saved until confirm(). */
   scan(image: Blob): Promise<ParsedReceipt>;
   /** Saves the ticket as one expense plus one record per line, and learns from edits. */
-  confirm(image: Blob, receipt: ParsedReceipt, options?: ConfirmOptions): Promise<Expense>;
+  /** `image` is undefined for a ticket typed in by hand. */
+  confirm(image: Blob | undefined, receipt: ParsedReceipt, options?: ConfirmOptions): Promise<Expense>;
   /** The bank booking this ticket was probably paid with, among those not linked yet. */
   findBooking(receipt: ParsedReceipt): Promise<MatchResult<Expense>>;
   /** The expense each saved ticket belongs to: a bank booking when linked, else its own. */

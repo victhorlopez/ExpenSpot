@@ -116,6 +116,13 @@ describe('ReceiptService', () => {
     expect(saved.every((l) => l.expenseId === e.id && l.date === '2026-12-20' && l.merchant === 'Lidl')).toBe(true);
   });
 
+  it('saves a ticket typed in by hand, without a photo', async () => {
+    const { svc, lines } = setup(ticket);
+    const e = await svc.confirm(undefined, { ...ticket, total: money(467) });
+    expect(e).toMatchObject({ amount: { cents: -467 }, source: 'receipt', receiptImageId: undefined });
+    expect(await lines.list()).toHaveLength(3);
+  });
+
   it('learns from corrections and applies them on the next scan', async () => {
     const { svc } = setup(ticket);
     const img = new Blob(['x']);

@@ -57,7 +57,11 @@ export interface AppServices {
   demo: boolean;
   /** Link to the Google spreadsheet holding the data, when signed in. */
   sheetUrl?: string;
+  /** Whether ticket photos can be read here, or what is missing. */
+  scanning: ScanAvailability;
 }
+
+export type ScanAvailability = 'ready' | 'sign-in' | 'not-configured';
 
 export interface Stores {
   expenses: ExpenseRepository;
@@ -210,6 +214,7 @@ export const createServices = ({
     ]),
     demo,
     sheetUrl: demo ? undefined : google?.sheetUrl,
+    scanning: __GEMINI_DEV_PROXY__ || (google && relayScript) ? 'ready' : relayScript ? 'sign-in' : 'not-configured',
   };
 };
 
