@@ -1,50 +1,253 @@
 # ExpenSpot
 
-Static personal expense tracker (React + TypeScript), built with a hexagonal architecture.
+A personal expense tracker that runs in your browser and keeps your data in a spreadsheet in
+your own Google Drive. There is no server: you fork it, connect your own Google project, and
+GitHub Pages hosts it for free.
 
-## Run
+![Overview with spending, income, budgets and charts](docs/images/overview.png)
+
+<sub>All screenshots show the app's built-in sample data.</sub>
+
+## Features
+
+- **Overview:** spending, income and what you saved, for a month or any range of months, with
+  charts, top merchants and the change from the previous period.
+- **Bank sync:** pull transactions from comdirect's own API, or from other European banks through
+  [Enable Banking](#enable-banking). Pulling again does not add duplicates.
+- **Receipt scanning:** photograph a supermarket ticket and Google Gemini reads it line by line.
+  Tickets are matched to the card payment at your bank, so a purchase counts once.
+- **Shopping:** what you spend on groceries by product, category and store, and the bottle deposit
+  (Pfand) you have yet to get back.
+- **Automatic categories:** new transactions follow earlier ones with the same text, then your
+  rules, then keywords. You can preview a rule's effect on past transactions before applying it.
+- **Budgets:** weekly or monthly limits, for one category or for everything, with a warning
+  before you reach them.
+- **Accounts:** bank accounts and cash. Transfers between your own accounts are not spending, and
+  refunds lower it.
+- **Phone and desktop**, in English, Catalan and Spanish.
+
+| Transactions | Shopping |
+| --- | --- |
+| ![List of transactions with their categories](docs/images/transactions.png) | ![Grocery spending by category](docs/images/shopping.png) |
+| **Budgets** | **On a phone** |
+| ![Budgets and how much of each is used](docs/images/budgets.png) | <img src="docs/images/phone-transactions.png" alt="Transactions on a phone" width="260"> |
+
+### Where your data goes
+
+- **Your spreadsheet:** the app can only see Drive files it created itself, not the rest of your Drive.
+- **Bank logins:** never saved. comdirect's are asked for at each pull; with Enable Banking you log
+  in on your bank's page, and your transactions pass through that provider.
+- **Ticket photos:** sent to Google Gemini, only after you agree. They are not kept once read.
+
+## Try it
+
+With [Node.js](https://nodejs.org) 22 or later:
 
 ```sh
 npm install
 npm run dev     # http://localhost:5173
-npm run dev:sheet  # same, with your own data from ExpenSpot.xlsx (see below)
-npm test
-npm run build   # output in dist/, served at /ExpenSpot/
 ```
 
-### Testing with your own data
+It opens with sample data and needs no setup.
 
-In Google Sheets, open the `ExpenSpot` spreadsheet, choose *File → Download →
-Microsoft Excel (.xlsx)* and save it as `ExpenSpot.xlsx` in the project folder
-(git ignores it). `npm run dev:sheet` then runs the app on that copy. Google
-sign-in is off in this mode, so your real spreadsheet is never touched; edits stay
-in memory and are gone on reload. Download the file again to get newer data.
+## Set up your own
 
-## Architecture
+Steps 1 to 3 give you the app with your own spreadsheet. Steps 4 and 5 add bank sync and
+receipt scanning, and can wait.
 
-```
-src/
-  domain/              Pure model and rules (Money, Expense, Category, classifier)
-  application/
-    ports/in.ts        Use cases offered to the UI (driving ports)
-    ports/out.ts       What the app needs from outside (driven ports)
-    services/          Use-case implementations, depend only on ports
-  adapters/
-    in/ui/             React UI (driving adapter)
-    out/               Storage, Gemini ticket reading, bank connectors... (driven adapters)
-  bootstrap/container.ts  Composition root: wires adapters to ports
-```
+### 1. Fork and turn on GitHub Pages
 
-Rules: `domain` imports nothing; `application` imports only `domain`; adapters
-implement ports; only `bootstrap` knows concrete adapters.
+1. Fork this repository and keep the name `ExpenSpot`. With another name, change `/ExpenSpot/` in
+   `base` in `vite.config.ts` to match, including upper and lower case.
+2. In your fork, *Settings → Pages → Source*: choose **GitHub Actions**.
+3. Open the *Actions* tab and enable workflows, which GitHub turns off in new forks.
 
-### Adding a connection
+Your app will be at `https://<your-user>.github.io/ExpenSpot/`.
 
-Most banks need no code: they are reached through Enable Banking (see below). For a bank's
-own API, implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
-`bootstrap/container.ts`, then offer it in `connectionsOf`
-(`src/domain/account.ts`). Import, de-duplication, category inheritance and the
-"last pulled" state are handled by `BankImportService`.
+### 2. Google sign-in
+
+In the [Google Cloud Console](https://console.cloud.google.com):
+
+1. Create a project and enable the **Google Sheets API** and the **Google Drive API**. For step 4,
+   also enable the **Apps Script API**.
+2. Set up the OAuth consent screen (*Google Auth Platform*) as **External** and add yourself as a
+   test user.
+3. Add the scopes `openid`, `email`, `profile` and `.../auth/drive.file`. For step 4, also add
+   `https://www.googleapis.com/auth/script.external_request`.
+4. Create an **OAuth client ID** of type *Web application* with these authorised JavaScript
+   origins, without a path or final `/`:
+   - `https://<your-user>.github.io`
+   - `http://localhost:5173`, to run it on your computer
+
+### 3. Add the client ID and deploy
+
+1. In your fork, *Settings → Secrets and variables → Actions → Variables*, add `GOOGLE_CLIENT_ID`
+   with the client ID. It is public, so it is a variable and not a secret.
+2. *Actions → Deploy to GitHub Pages → Run workflow*. Later, every push to `main` deploys.
+3. Open your app and sign in. Google may warn that the app is not verified: it is your own
+   project, so continue.
+
+The first sign-in creates a spreadsheet called `ExpenSpot` in your Drive. Google sign-ins last
+about an hour; after that the app asks you to reconnect.
+
+### 4. Create the relay (optional)
+
+Some banks refuse requests from a browser, and the Gemini key must stay out of the page. Both go
+through a small script in your own Google account, which forwards requests and stores no
+transactions or photos.
+
+1. Create a project at [script.google.com](https://script.google.com) with the **same Google
+   account** you use in the app.
+2. Replace the contents of `Code.gs` with [`apps-script/Relay.gs`](apps-script/Relay.gs).
+3. In *Project Settings*, tick *Show "appsscript.json" manifest file in editor*, then replace that
+   file's contents with [`apps-script/appsscript.json`](apps-script/appsscript.json).
+4. Also in *Project Settings*, under *Google Cloud Platform (GCP) Project*, change the project to
+   the one you made for [Google sign-in](#2-google-sign-in), using its **project number**.
+5. *Deploy → New deployment → API Executable*, with access for **only myself**. Copy the
+   **deployment ID**.
+6. In your fork, add that ID as the Actions variable `COMDIRECT_SCRIPT_ID`. All the relay's
+   features use it, not only comdirect. Run the deploy workflow again.
+7. In *Project Settings → Script properties*, add what you want to use:
+
+   | Feature | Script properties |
+   | --- | --- |
+   | Receipt scanning | `GEMINI_API_KEY`, see [step 5](#5-turn-on-receipt-scanning-optional) |
+   | comdirect (optional) | `COMDIRECT_CLIENT_ID` and `COMDIRECT_CLIENT_SECRET`, to not type them at each pull |
+   | Other banks | `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY`, see [Enable Banking](#enable-banking) |
+
+8. In the app, sign out and in again to grant the new permission.
+
+**If Google refuses to run the relay**, check that you signed in with the account that owns the
+script, that the script uses the same Cloud project as the client ID, that the Apps Script API is
+enabled there, and that it is deployed as an *API Executable*.
+
+### 5. Turn on receipt scanning (optional)
+
+Google's Gemini reads the ticket photos, on its free tier. This needs the relay from step 4.
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. In your Apps Script project, *Project Settings → Script properties*, add it as `GEMINI_API_KEY`.
+   Never put it in the GitHub variables or in the code.
+3. In the app, sign in, go to *Receipts → Add a ticket* and take or choose a photo. The first time,
+   it asks you to agree to send photos to Google, which may use free-tier data to improve its models.
+
+See [Ticket scanning](#ticket-scanning-gemini) for the models used and what happens when a photo
+can't be read.
+
+### Running it on your computer
+
+Copy `.env.example` to `.env.local` and fill in what you use:
+
+| Variable | What it is |
+| --- | --- |
+| `VITE_GOOGLE_CLIENT_ID` | The client ID from step 2 |
+| `VITE_COMDIRECT_SCRIPT_ID` | The relay's deployment ID from step 4 |
+| `APPS_SCRIPT_ID` | The relay's script ID, only for `npm run relay:deploy` |
+| `GEMINI_API_KEY` | Reads tickets without the relay, only in `npm run dev` |
+
+## Bank sync
+
+In *Accounts*, add your bank account and choose its connection, then use *Pull transactions*.
+
+For **comdirect** you need its API access (a `client_id` and `client_secret`). Your Zugangsnummer
+and PIN are typed at each pull and never stored, and every login needs a TAN.
+
+### Enable Banking
+
+In *Accounts* you pick the bank first and then its connection. comdirect offers its own API
+or Enable Banking, every other bank Enable Banking, and all of them "None". Enable Banking
+is a licensed provider: you approve access on your bank's page, and pulls then work without a
+login until the approval expires (180 days for most banks). Your transactions pass through it.
+
+comdirect does not need it: its own API works without registering anywhere else. Enable Banking
+only saves the login at each pull there. For the other banks it is the only automatic connection.
+
+To set it up:
+
+1. Create the key yourself, so that Enable Banking only ever gets its public half. In Git Bash:
+
+   ```sh
+   openssl req -x509 -newkey rsa:4096 -noenc -days 3650 -subj "//CN=ExpenSpot" \
+     -keyout ~/enablebanking-private.pem -out ~/enablebanking-public.crt
+   ```
+
+   On macOS and Linux write `-subj "/CN=ExpenSpot"`, with one slash.
+
+2. Register at <https://enablebanking.com> and add a *production* application. Choose to provide
+   your own key and upload `enablebanking-public.crt`, never the `.pem`. The redirect URL is
+   your app's address, `https://<your-user>.github.io/ExpenSpot/`, exactly like that, with the final `/`.
+3. Activate it by linking your own bank accounts there ("restricted mode"). It then works for
+   those accounts only. Check their terms for the current conditions of personal use.
+4. In the relay's *Script properties*, add the application id as `ENABLE_BANKING_APP_ID` and the
+   whole text of `enablebanking-private.pem` as `ENABLE_BANKING_PRIVATE_KEY`. Then delete the file, or
+   keep it in your password manager.
+5. Deploy the relay if the live one does not have the Enable Banking code yet: `npm run relay:deploy`,
+   or push to `main` with the hook on (see "Deploying the relay").
+6. Sign in to Google in the app, go to *Accounts → Add account*, search for the bank and choose
+   *Enable Banking*. You approve at the bank, come back and pick the account; the first pull follows.
+
+**If it still says "not set up"**, one of these is the reason, whichever bank you chose:
+
+- `ENABLE_BANKING_APP_ID` or `ENABLE_BANKING_PRIVATE_KEY` is missing in the Script properties.
+- The live relay is an older version, without the Enable Banking code.
+- You are not signed in to Google, or not with the account that owns the relay.
+- The app runs with `npm run dev:sheet`, which never uses the relay.
+
+The key itself cannot be limited to reading. The relay is what keeps it read-only: it forwards
+only the calls to approve access and to read accounts and transactions, never payments.
+
+This connection was written from their documentation and tested only against a simulator, so
+check the first pull of each bank against its own app.
+
+- **Trying it without an account:** `npm run dev`, then open `/?demo=0` without signing in to Google.
+  Enable Banking is simulated there, with a page to approve or refuse. Opening
+  `/enable-banking-dev/revoke` withdraws all approvals. It is not part of the published app.
+- **Bank list:** `npm run banks:update` refreshes `banks.json` from their public list.
+- Only accounts and transactions in euros are supported.
+
+### Deploying the relay
+
+The first deployment is made by hand, as in [step 4](#4-create-the-relay-optional). After that it is updated from your PC;
+no Google login is stored on GitHub. Set up once:
+
+1. Turn on the Apps Script API at <https://script.google.com/home/usersettings>.
+2. In `.env.local`, set `APPS_SCRIPT_ID` (Apps Script → *Project Settings* → Script ID),
+   next to the deployment ID in `VITE_COMDIRECT_SCRIPT_ID`.
+3. `npm run relay:deploy`. It opens the browser to sign in, shows what will change on the
+   live script and asks first.
+4. `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone).
+
+Every deploy asks you to sign in, only for access to Apps Script projects and deployments.
+The login is kept in a temporary folder, and when the deploy ends, or fails, the access is
+cancelled at Google.
+
+From then on, a push to `main` that changes `apps-script/` deploys the relay first;
+other pushes do not ask you to sign in. If
+that fails, or the live script was edited online, nothing is pushed; check it with
+`npm run relay:deploy`, or push anyway with `git push --no-verify`. Git also runs the hook
+for `git push --dry-run`, so that deploys too. Script properties are never touched.
+
+## Ticket scanning (Gemini)
+
+Ticket photos are read by Google's Gemini API (free tier, `gemini-3.5-flash-lite`,
+falling back to `gemini-3.5-flash` when busy). Gemini also picks a product category
+for each line from the app's list; your own corrections still take priority.
+The photo is sent to Google, which may use free-tier data to improve its models;
+the app asks for consent before the first scan.
+
+The API key is never in the browser bundle:
+
+- **Production:** the same Apps Script relay calls Gemini. In the script editor,
+  *Project Settings → Script properties*, add `GEMINI_API_KEY`
+  (create one in [Google AI Studio](https://aistudio.google.com/apikey)).
+  Scanning needs Google sign-in.
+- **Local dev:** put `GEMINI_API_KEY=...` (no `VITE_` prefix) in `.env.local`;
+  `npm run dev` proxies `/gemini-dev` to Gemini and adds the key server-side.
+
+If a photo can't be read (offline, Gemini busy, quota used up), it is kept in this
+browser's IndexedDB and listed on the Receipts page to read later. Waiting photos
+can be deleted one by one or all at once, are removed after 30 days and on sign-out,
+and at most 20 are kept.
 
 ## Accounts
 
@@ -85,139 +288,47 @@ and list it in `i18n.ts`.
 - Below the UI, errors a user may see are `AppError`s with a code (`domain/appError.ts`),
   which the UI translates.
 
-## Google sign-in
+## Development
 
-Signed-in users' data lives in a `ExpenSpot` spreadsheet in their own Drive (tabs
-`Profile`, `Accounts`, `Expenses`, `ReceiptLines`, `ReceiptCorrections`, `BankSync`, `BankTransactions`, `BankApprovals`). There is no backend:
-the browser talks to Google directly. The `drive.file` scope only lets the app see
-files it created. Without a client id the build runs local-only (localStorage).
+```sh
+npm run dev           # sample data, or your own after signing in
+npm run dev:sheet     # a downloaded copy of your spreadsheet
+npm test
+npm run build         # output in dist/, served at /ExpenSpot/
+npm run relay:deploy  # update the live relay
+npm run banks:update  # refresh the list of banks
+```
 
-1. Google Cloud Console → new project → enable **Google Sheets API** and **Google Drive API**.
-2. OAuth consent screen: External, add scopes `openid`, `email`, `profile`,
-   `.../auth/drive.file`; add yourself as a test user.
-3. Credentials → OAuth client ID → *Web application*. Authorised JavaScript origins:
-   `http://localhost:5173` and your GitHub Pages origin.
-4. Local: copy `.env.example` to `.env.local` and set `VITE_GOOGLE_CLIENT_ID`.
-   Pages: repo Settings → Secrets and variables → Actions → *Variables* →
-   `GOOGLE_CLIENT_ID`. (A client id is public, not a secret.)
+### Testing with your own data
 
-On first sign-in, anything already saved locally is copied into the new sheet.
+In Google Sheets, open the `ExpenSpot` spreadsheet, choose *File → Download →
+Microsoft Excel (.xlsx)* and save it as `ExpenSpot.xlsx` in the project folder
+(git ignores it). `npm run dev:sheet` then runs the app on that copy. Google
+sign-in is off in this mode, so your real spreadsheet is never touched; edits stay
+in memory and are gone on reload. Download the file again to get newer data.
 
-## Bank sync
+## Architecture
 
-ExpenSpot can pull transactions from a bank's API. Banks that block browser
-requests (CORS) are reached through a small Apps Script relay in your own Google
-account (`apps-script/`), which only forwards requests and stores nothing. Bank
-credentials are asked for at each pull and never saved.
+```
+src/
+  domain/              Pure model and rules (Money, Expense, Category, classifier)
+  application/
+    ports/in.ts        Use cases offered to the UI (driving ports)
+    ports/out.ts       What the app needs from outside (driven ports)
+    services/          Use-case implementations, depend only on ports
+  adapters/
+    in/ui/             React UI (driving adapter)
+    out/               Storage, Gemini ticket reading, bank connectors... (driven adapters)
+  bootstrap/container.ts  Composition root: wires adapters to ports
+```
 
-To enable it, deploy `apps-script/Relay.gs` as an API executable in the same
-Cloud project as the OAuth client, then set its deployment ID as
-`VITE_COMDIRECT_SCRIPT_ID` (locally) or the `COMDIRECT_SCRIPT_ID` Actions variable.
+Rules: `domain` imports nothing; `application` imports only `domain`; adapters
+implement ports; only `bootstrap` knows concrete adapters.
 
-Optionally, store your comdirect API `client_id` and `client_secret` in the relay's
-*Project Settings → Script properties* as `COMDIRECT_CLIENT_ID` and
-`COMDIRECT_CLIENT_SECRET`, then leave those two fields empty in the login form; the
-relay fills them in. Your Zugangsnummer and PIN are always typed per pull and never
-stored, and every login still needs a TAN.
+### Adding a connection
 
-### Enable Banking
-
-In *Accounts* you pick the bank first and then its connection. comdirect offers its own API
-or Enable Banking, every other bank Enable Banking, and all of them "None". Enable Banking
-is a licensed provider: you approve access on your bank's page, and pulls then work without a
-login until the approval expires (180 days for most banks). Your transactions pass through it.
-
-comdirect does not need it: its own API works without registering anywhere else. Enable Banking
-only saves the login at each pull there. For the other banks it is the only automatic connection.
-
-To set it up:
-
-1. Create the key yourself, so that Enable Banking only ever gets its public half. In Git Bash:
-
-   ```sh
-   openssl req -x509 -newkey rsa:4096 -noenc -days 3650 -subj "//CN=ExpenSpot" \
-     -keyout ~/enablebanking-private.pem -out ~/enablebanking-public.crt
-   ```
-
-2. Register at <https://enablebanking.com> and add a *production* application. Choose to provide
-   your own key and upload `enablebanking-public.crt`, never the `.pem`. The redirect URL is
-   `https://victhorlopez.github.io/ExpenSpot/`, exactly like that.
-3. Activate it by linking your own bank accounts there ("restricted mode"). It then works for
-   those accounts only. Check their terms for the current conditions of personal use.
-4. In the relay's *Script properties*, add the application id as `ENABLE_BANKING_APP_ID` and the
-   whole text of `enablebanking-private.pem` as `ENABLE_BANKING_PRIVATE_KEY`. Then delete the file, or
-   keep it in your password manager.
-5. Deploy the relay if the live one does not have the Enable Banking code yet: `npm run relay:deploy`,
-   or push to `main` with the hook on (see "Deploying the relay").
-6. Sign in to Google in the app, go to *Accounts → Add account*, search for the bank and choose
-   *Enable Banking*. You approve at the bank, come back and pick the account; the first pull follows.
-
-**If it still says "not set up"**, one of these is the reason, whichever bank you chose:
-
-- `ENABLE_BANKING_APP_ID` or `ENABLE_BANKING_PRIVATE_KEY` is missing in the Script properties.
-- The live relay is an older version, without the Enable Banking code.
-- You are not signed in to Google, or not with the account that owns the relay.
-- The app runs with `npm run dev:sheet`, which never uses the relay.
-
-The key itself cannot be limited to reading. The relay is what keeps it read-only: it forwards
-only the calls to approve access and to read accounts and transactions, never payments.
-
-This connection was written from their documentation and tested only against a simulator, so
-check the first pull of each bank against its own app.
-
-- **Trying it without an account:** `npm run dev`, then open `/?demo=0` without signing in to Google.
-  Enable Banking is simulated there, with a page to approve or refuse. Opening
-  `/enable-banking-dev/revoke` withdraws all approvals. It is not part of the published app.
-- **Bank list:** `npm run banks:update` refreshes `banks.json` from their public list.
-- Only accounts and transactions in euros are supported.
-
-### Deploying the relay
-
-The first deployment is made by hand, as above. After that it is updated from your PC;
-no Google login is stored on GitHub. Set up once:
-
-1. Turn on the Apps Script API at <https://script.google.com/home/usersettings>.
-2. In `.env.local`, set `APPS_SCRIPT_ID` (Apps Script → *Project Settings* → Script ID),
-   next to the deployment ID in `VITE_COMDIRECT_SCRIPT_ID`.
-3. `npm run relay:deploy`. It opens the browser to sign in, shows what will change on the
-   live script and asks first.
-4. `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone).
-
-Every deploy asks you to sign in, only for access to Apps Script projects and deployments.
-The login is kept in a temporary folder, and when the deploy ends, or fails, the access is
-cancelled at Google.
-
-From then on, a push to `main` that changes `apps-script/` deploys the relay first;
-other pushes do not ask you to sign in. If
-that fails, or the live script was edited online, nothing is pushed; check it with
-`npm run relay:deploy`, or push anyway with `git push --no-verify`. Git also runs the hook
-for `git push --dry-run`, so that deploys too. Script properties are never touched.
-
-## Ticket scanning (Gemini)
-
-Ticket photos are read by Google's Gemini API (free tier, `gemini-3.5-flash-lite`,
-falling back to `gemini-3.5-flash` when busy). Gemini also picks a product category
-for each line from the app's list; your own corrections still take priority.
-The photo is sent to Google, which may use free-tier data to improve its models;
-the app asks for consent before the first scan.
-
-The API key is never in the browser bundle:
-
-- **Production:** the same Apps Script relay calls Gemini. In the script editor,
-  *Project Settings → Script properties*, add `GEMINI_API_KEY`.
-  Scanning needs Google sign-in.
-- **Local dev:** put `GEMINI_API_KEY=...` (no `VITE_` prefix) in `.env.local`;
-  `npm run dev` proxies `/gemini-dev` to Gemini and adds the key server-side.
-
-If a photo can't be read (offline, Gemini busy, quota used up), it is kept in this
-browser's IndexedDB and listed on the Receipts page to read later. Waiting photos
-can be deleted one by one or all at once, are removed after 30 days and on sign-out,
-and at most 20 are kept.
-
-## Roadmap
-
-1. Skeleton with local storage ✅
-2. Google sign-in + Google Sheets storage ✅
-3. Receipt photo + Gemini reading ✅
-4. Bank API pull ✅ (comdirect; other banks through Enable Banking, not yet tried with a real account)
-5. Profiles and dashboard
+Most banks need no code: they are reached through Enable Banking (see below). For a bank's
+own API, implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
+`bootstrap/container.ts`, then offer it in `connectionsOf`
+(`src/domain/account.ts`). Import, de-duplication, category inheritance and the
+"last pulled" state are handled by `BankImportService`.
