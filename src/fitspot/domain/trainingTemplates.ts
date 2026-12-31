@@ -3,11 +3,13 @@ import type { Exercise, Workout } from './training';
 
 export const SPLITS = ['ppl-ab', 'ppl', 'upper-lower', 'full-body', 'own'] as const;
 export type Split = (typeof SPLITS)[number];
+export const DEFAULT_SPLIT: Split = 'ppl-ab';
 
 const ex = (sets: string, name: string): Exercise => ({ name, sets });
 const superset = (sets: string, name: string): Exercise => ({ name, sets, superset: true });
 
-const PULL = [ex('3x8-12', 'Pulldowns'), ex('3x8-12', 'Seated cable rows'), ex('5x15-20', 'Face pulls'), ex('4x8-12', 'Hammer curls'), ex('4x8-12', 'Dumbbell curls')];
+const BACK = [ex('3x8-12', 'Pulldowns'), ex('3x8-12', 'Seated cable rows')];
+const REAR_DELTS_AND_BICEPS = [ex('5x15-20', 'Face pulls'), ex('4x8-12', 'Hammer curls'), ex('4x8-12', 'Dumbbell curls')];
 const PUSH = [
   ex('3x8-12', 'Incline dumbbell press'),
   ex('3x8-12', 'Triceps pushdowns'), superset('3x15-20', 'Lateral raises'),
@@ -15,8 +17,11 @@ const PUSH = [
 ];
 const LEGS = [ex('2x5, 1x5+', 'Squat'), ex('3x8-12', 'Romanian deadlift'), ex('3x8-12', 'Leg press'), ex('3x8-12', 'Leg curls'), ex('5x8-12', 'Calf raises')];
 
-const PULL_A = [ex('1x5+', 'Deadlift'), ...PULL];
-const PULL_B = [ex('4x5, 1x5+', 'Barbell rows'), ...PULL];
+const PULL_A = [
+  ex('1x5+', 'Deadlift'), ...BACK,
+  ex('3x8-12', 'Reverse pec deck'), ...REAR_DELTS_AND_BICEPS, ex('3-5', 'False muscle-ups'),
+];
+const PULL_B = [ex('4x5, 1x5+', 'Barbell rows'), ...BACK, ...REAR_DELTS_AND_BICEPS];
 const PUSH_A = [ex('4x5, 1x5+', 'Bench press'), ex('3x8-12', 'Overhead press'), ...PUSH];
 const PUSH_B = [ex('4x5, 1x5+', 'Overhead press'), ex('3x8-12', 'Bench press'), ...PUSH];
 

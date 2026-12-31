@@ -1,7 +1,7 @@
 import { Banner, Button, Card, Select, Text } from '@kit';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { SPLITS, templateWorkouts, usualFrequency, type Split } from '../domain/trainingTemplates';
+import { DEFAULT_SPLIT, SPLITS, templateWorkouts, usualFrequency, type Split } from '../domain/trainingTemplates';
 import { today } from '../../shared/ui/common/today';
 import { useI18n } from './i18n/useI18n';
 import { useServices } from './ServicesContext';
@@ -12,8 +12,8 @@ export const RoutineSetup = ({ onCreated }: { onCreated: () => void }) => {
   const { training } = useServices();
   const { t, errorText } = useI18n();
   const navigate = useNavigate();
-  const [split, setSplit] = useState<Split>('ppl');
-  const [schedule, setSchedule] = useState(() => ({ ...usualFrequency('ppl'), startDate: today() }));
+  const [split, setSplit] = useState<Split>(DEFAULT_SPLIT);
+  const [schedule, setSchedule] = useState(() => ({ ...usualFrequency(DEFAULT_SPLIT), startDate: today() }));
   const [error, setError] = useState<string>();
   const workouts = useMemo(() => templateWorkouts(split), [split]);
 

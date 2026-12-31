@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, cleanRoutine, cycleOf, isDate, lastTime, missedWorkouts, plannedDay, plannedSets, startWorkout, weekOf, workoutsPerWeek, type PlannedDay, type Routine, type TrainingSession } from './training';
-import { SPLITS, templateWorkouts, type Split } from './trainingTemplates';
+import { DEFAULT_SPLIT, SPLITS, templateWorkouts, usualFrequency, type Split } from './trainingTemplates';
 
 const routine = (split: Split, trainDays: number, restDays: number, extra: Partial<Routine> = {}): Routine => ({
   id: 'routine', startDate: '2026-12-30', trainDays, restDays, workouts: templateWorkouts(split), extraRestDates: [], skippedDates: [], ...extra,
@@ -62,6 +62,18 @@ describe('training calendar', () => {
 describe('routine', () => {
   it('every split makes a valid routine', () => {
     for (const s of SPLITS) expect(cleanRoutine(routine(s, 3, 1)).workouts).toEqual(templateWorkouts(s));
+  });
+
+  it('starts from two different Push/Pull/Legs with a rest day after each', () => {
+    const { trainDays, restDays } = usualFrequency(DEFAULT_SPLIT);
+    const r = routine(DEFAULT_SPLIT, trainDays, restDays);
+    expect(days(r, 8)).toEqual(['Pull A', 'Push A', 'Legs A', 'rest', 'Pull B', 'Push B', 'Legs B', 'rest']);
+    const exercises = (i: number) => r.workouts[i].exercises.map((e) => e.name);
+    expect(exercises(0)).toEqual([
+      'Deadlift', 'Pulldowns', 'Seated cable rows', 'Reverse pec deck', 'Face pulls', 'Hammer curls', 'Dumbbell curls', 'False muscle-ups',
+    ]);
+    expect(exercises(3)).toEqual(['Barbell rows', 'Pulldowns', 'Seated cable rows', 'Face pulls', 'Hammer curls', 'Dumbbell curls']);
+    expect([exercises(1)[0], exercises(4)[0]]).toEqual(['Bench press', 'Overhead press']);
   });
 
   it('tidies what was typed and refuses what cannot work', () => {
