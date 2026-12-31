@@ -15,3 +15,6 @@ export interface SpendItem {
   readonly label: string;
   readonly merchant?: string;
 }
+
+/** Labels that only differ in case or outer spaces are the same item. */
+export const labelKey = (label: string) => label.trim().toLowerCase();

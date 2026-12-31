@@ -1,4 +1,5 @@
 import type { Category } from '../../domain/category';
+import { isIncome } from '../../domain/expense';
 import type { SpendItem } from '../../domain/spend';
 import type { CategoryRepository, ExpenseRepository } from '../ports/out';
 import type { SpendSource } from './SpendSource';
@@ -22,7 +23,7 @@ export class ExpensesSource implements SpendSource {
 
   async items(): Promise<SpendItem[]> {
     return (await this.expenses.list()).map((e) => {
-      const income = e.amount.cents > 0 || e.categoryId === this.incomeCategoryId;
+      const income = isIncome(e, this.incomeCategoryId);
       return {
         id: e.id,
         date: e.date,

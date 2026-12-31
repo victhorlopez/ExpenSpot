@@ -1,8 +1,9 @@
-import { Banner, Button, Card, FilterButton, Select, TextField } from '@kit';
+import { Banner, Button, Card, Chip, FilterButton, LinkButton, Select, TextField } from '@kit';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import type { Expense } from '../../../../domain/expense';
+import { isIncome, type Expense } from '../../../../domain/expense';
 import { contains } from '../../../../domain/period';
+import { labelKey } from '../../../../domain/spend';
 import { categoryName } from '../common/colors';
 import { PeriodPicker } from '../common/PeriodPicker';
 import { useAsync } from '../common/useAsync';
@@ -27,6 +28,9 @@ export const TransactionsPage = () => {
   const [p, setP] = usePeriod();
   const [params, setParams] = useSearchParams();
   const category = params.get('category') ?? '';
+  /** Set by a click on a dashboard's biggest item or top merchant: only the spending with exactly that description or merchant. */
+  const item = params.get('item') ?? '';
+  const merchant = params.get('merchant') ?? '';
   const [source, setSource] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'date', desc: true });
@@ -55,6 +59,8 @@ export const TransactionsPage = () => {
     const q = search.trim().toLowerCase();
     return data.items
       .filter((e) => contains(p, e.date))
+      .filter((e) => !item || (!isIncome(e) && labelKey(e.description) === labelKey(item)))
+      .filter((e) => !merchant || (!isIncome(e) && labelKey(e.merchant ?? '') === labelKey(merchant)))
       .filter((e) => !category || e.categoryId === category)
       .filter((e) => !source || (source === 'bank' ? e.source.startsWith('bank:') : e.source === source))
       .filter((e) => !q || `${e.description} ${e.merchant ?? ''}`.toLowerCase().includes(q))
@@ -62,7 +68,7 @@ export const TransactionsPage = () => {
         const d = sort.key === 'date' ? a.date.localeCompare(b.date) : a.amount.cents - b.amount.cents;
         return sort.desc ? -d : d;
       });
-  }, [data, p, category, source, search, sort]);
+  }, [data, p, item, merchant, category, source, search, sort]);
 
   const setCategory = (c: string) =>
     setParams((prev) => {
@@ -71,6 +77,14 @@ export const TransactionsPage = () => {
       else q.delete('category');
       return q;
     });
+  const showAll = () =>
+    setParams((prev) => {
+      const q = new URLSearchParams(prev);
+      q.delete('item');
+      q.delete('merchant');
+      return q;
+    });
+  const only = [item, merchant].filter(Boolean).join(' · ');
   const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }));
   const total = rows.reduce((s, e) => s + e.amount.cents, 0);
   const categories = data?.categories;
@@ -130,6 +144,14 @@ export const TransactionsPage = () => {
       </div>
       </div>
 
+      {only && (
+        <div className="item-filter">
+          <Chip>
+            <span className="item-filter-name" title={only}>Showing only {only}</span>
+            <LinkButton onClick={showAll}>Show all</LinkButton>
+          </Chip>
+        </div>
+      )}
       {showCategoryForm && <CategoryForm onAdded={reload} />}
       {showForm && data && <ExpenseForm categories={data.categories} onAdded={reload} />}
 

@@ -48,7 +48,19 @@ describe('analyse', () => {
   it('ranks labels and merchants, ignoring net-negative ones', () => {
     const a = analyse(items, period('2026-11'));
     expect(a.topLabels.map((e) => e.name)).toEqual(['food', 'fun']);
-    expect(a.topMerchants).toEqual([{ name: 'Kino', cents: 300, count: 1 }]);
+    expect(a.topMerchants).toEqual([{ name: 'Kino', cents: 300, count: 1, categoryIds: ['fun'] }]);
     expect(a.merchantCount).toBe(1);
+  });
+
+  it('lists the categories behind a label, biggest spend first', () => {
+    const a = analyse(
+      [
+        item('2026-11-01', 100, 'food', { label: 'Amazon' }),
+        item('2026-11-02', 900, 'fun', { label: 'AMAZON ' }),
+        item('2026-11-03', 200, 'food', { label: 'amazon' }),
+      ],
+      period('2026-11'),
+    );
+    expect(a.topLabels).toEqual([{ name: 'Amazon', cents: 1200, count: 3, categoryIds: ['fun', 'food'] }]);
   });
 });

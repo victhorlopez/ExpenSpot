@@ -10,9 +10,12 @@ import { KpiTiles } from './KpiTiles';
 import { RankedList } from './RankedList';
 import { TrendChart } from './TrendChart';
 
-/** Where a click on a category leads, per source. Add an entry when adding a source with its own list page. */
-const DRILL_DOWN: Record<string, { path: string; label: string }> = {
-  expenses: { path: '/transactions', label: 'See all transactions' },
+/**
+ * Where a click on a category leads, per source. Add an entry when adding a source with its own list page.
+ * byEntry: that page can also show a single item or merchant (?item=, ?merchant=).
+ */
+const DRILL_DOWN: Record<string, { path: string; label: string; byEntry?: boolean }> = {
+  expenses: { path: '/transactions', label: 'See all transactions', byEntry: true },
   shopping: { path: '/shopping/receipts', label: 'See all receipts' },
 };
 
@@ -28,6 +31,9 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
   const drill = DRILL_DOWN[sourceId];
   const drillHref = (category?: string) =>
     drill ? `${drill.path}${periodQuery(p, category ? { category } : {})}` : undefined;
+
+  const entryHref = (key: 'item' | 'merchant') =>
+    drill?.byEntry ? (name: string) => `${drill.path}${periodQuery(p, { [key]: name })}` : undefined;
 
   return (
     <div className="page">
@@ -59,9 +65,16 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
                 <RankedList
                   title={model.source.itemNoun === 'product' ? 'Top products' : 'Biggest items'}
                   entries={model.topLabels}
+                  categories={model.categories}
+                  hrefFor={entryHref('item')}
                 />
                 {model.merchantCount > 1 && (
-                  <RankedList title={sourceId === 'shopping' ? 'By store' : 'Top merchants'} entries={model.topMerchants} />
+                  <RankedList
+                    title={sourceId === 'shopping' ? 'By store' : 'Top merchants'}
+                    entries={model.topMerchants}
+                    categories={model.categories}
+                    hrefFor={entryHref('merchant')}
+                  />
                 )}
               </div>
               {drill && (

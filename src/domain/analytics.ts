@@ -7,7 +7,7 @@ import {
   previousPeriod,
   type Period,
 } from './period';
-import type { SpendItem } from './spend';
+import { labelKey, type SpendItem } from './spend';
 
 export interface CategoryTotal {
   readonly categoryId: string;
@@ -28,6 +28,8 @@ export interface RankedEntry {
   readonly name: string;
   readonly cents: number;
   readonly count: number;
+  /** Categories of the items behind this entry, the one with the most spend first. */
+  readonly categoryIds: readonly string[];
 }
 
 export interface Kpis {
@@ -53,21 +55,27 @@ export interface Analytics {
 const sum = (xs: readonly SpendItem[]) => xs.reduce((s, x) => s + x.cents, 0);
 
 const rank = (items: readonly SpendItem[], key: (i: SpendItem) => string | undefined, limit: number) => {
-  const map = new Map<string, { display: string; cents: number; count: number }>();
+  const map = new Map<string, { display: string; cents: number; count: number; categories: Map<string, number> }>();
   for (const i of items) {
     const raw = key(i)?.trim();
     if (!raw) continue;
-    const k = raw.toLowerCase();
-    const e = map.get(k) ?? { display: raw, cents: 0, count: 0 };
+    const k = labelKey(raw);
+    const e = map.get(k) ?? { display: raw, cents: 0, count: 0, categories: new Map<string, number>() };
     e.cents += i.cents;
     e.count += 1;
+    e.categories.set(i.categoryId, (e.categories.get(i.categoryId) ?? 0) + i.cents);
     map.set(k, e);
   }
   return [...map.values()]
     .filter((e) => e.cents > 0)
     .sort((a, b) => b.cents - a.cents)
     .slice(0, limit)
-    .map(({ display, cents, count }) => ({ name: display, cents, count }));
+    .map(({ display, cents, count, categories }) => ({
+      name: display,
+      cents,
+      count,
+      categoryIds: [...categories].sort((a, b) => b[1] - a[1]).map(([id]) => id),
+    }));
 };
 
 /** Everything a dashboard shows, computed from plain items. Pure; no I/O. */
