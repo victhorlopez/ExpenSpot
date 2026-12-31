@@ -259,6 +259,8 @@ export const TextField = ({ label, width = 'auto', align = 'left', ...props }: T
 export interface Option {
   value: string;
   label: string;
+  /** Listed, but cannot be chosen. */
+  disabled?: boolean;
 }
 
 // Radix Select reserves "" for "no value"; we allow "" as a normal option value (e.g. "All").
@@ -293,7 +295,7 @@ export const Select = ({
       </SelectTrigger>
       <SelectContent position="popper">
         {options.map((o) => (
-          <SelectItem key={o.value || EMPTY} value={o.value || EMPTY}>{o.label}</SelectItem>
+          <SelectItem key={o.value || EMPTY} value={o.value || EMPTY} disabled={o.disabled}>{o.label}</SelectItem>
         ))}
       </SelectContent>
     </ShSelect>

@@ -1,5 +1,8 @@
 // Composition root: the only place that knows which adapter implements which port.
 import { ComdirectConnector } from '../adapters/out/comdirect/ComdirectConnector';
+import { BundledBankDirectory } from '../adapters/out/enablebanking/BundledBankDirectory';
+import { EnableBankingConnector } from '../adapters/out/enablebanking/EnableBankingConnector';
+import { enableBankingSimulated, enableBankingViaAppsScript } from '../adapters/out/enablebanking/transports';
 import { appsScriptRelay } from '../adapters/out/google/AppsScriptRelay';
 import type { GoogleSession } from '../adapters/out/google/GoogleAuth';
 import { SheetsClient } from '../adapters/out/google/SheetsClient';
@@ -14,10 +17,12 @@ import { GeminiReceiptParser } from '../adapters/out/gemini/GeminiReceiptParser'
 import { shrinkImage } from '../adapters/out/gemini/shrinkImage';
 import { geminiViaAppsScript, geminiViaDevProxy } from '../adapters/out/gemini/transports';
 import { IndexedDbPendingScanStore } from '../adapters/out/local/IndexedDbPendingScanStore';
+import { LocalPendingApprovalStore } from '../adapters/out/local/LocalPendingApprovalStore';
 import { InMemoryPendingScanStore } from '../adapters/out/memory/InMemoryPendingScanStore';
 import type {
   AccountUseCases,
   AnalyticsUseCases,
+  BankApprovalUseCases,
   BankImportUseCases,
   CategoryAlertUseCases,
   CategoryRuleUseCases,
@@ -27,6 +32,7 @@ import type {
 } from '../application/ports/in';
 import type {
   AccountRepository,
+  BankApprovalRepository,
   BankConnector,
   BankSyncRepository,
   BankTransactionRepository,
@@ -44,6 +50,7 @@ import { AnalyticsService } from '../application/services/AnalyticsService';
 import { CategoryAlertService } from '../application/services/CategoryAlertService';
 import { CategoryRuleService } from '../application/services/CategoryRuleService';
 import { CategoryService } from '../application/services/CategoryService';
+import { BankApprovalService } from '../application/services/BankApprovalService';
 import { BankImportService } from '../application/services/BankImportService';
 import { ExpenseService } from '../application/services/ExpenseService';
 import { ReceiptService } from '../application/services/ReceiptService';
@@ -58,6 +65,7 @@ export interface AppServices {
   categories: CategoryUseCases;
   receipts: ReceiptUseCases;
   banks: BankImportUseCases;
+  approvals: BankApprovalUseCases;
   analytics: AnalyticsUseCases;
   rules: CategoryRuleUseCases;
   alerts: CategoryAlertUseCases;
@@ -78,6 +86,7 @@ export interface Stores {
   corrections: ReceiptCorrectionRepository;
   bankSync: BankSyncRepository;
   bankTransactions: BankTransactionRepository;
+  bankApprovals: BankApprovalRepository;
   categories: CustomCategoryRepository;
   rules: CategoryRuleRepository;
   alerts: CategoryAlertRepository;
@@ -97,6 +106,7 @@ const localStores = (profile: string): Stores => ({
   corrections: new LocalStorageRecordStore(`expenspot:${profile}:receipt-corrections`),
   bankSync: new LocalStorageRecordStore(`expenspot:${profile}:bank-sync`),
   bankTransactions: new LocalStorageRecordStore(`expenspot:${profile}:bank-transactions`),
+  bankApprovals: new LocalStorageRecordStore(`expenspot:${profile}:bank-approvals`),
   categories: new LocalStorageRecordStore(`expenspot:${profile}:categories`),
   rules: new LocalStorageRecordStore(`expenspot:${profile}:category-rules`),
   alerts: new LocalStorageRecordStore(`expenspot:${profile}:category-alerts`),
@@ -111,6 +121,7 @@ const demoStores = (): Stores => {
     corrections: new InMemoryRecordStore(),
     bankSync: new InMemoryRecordStore(),
     bankTransactions: new InMemoryRecordStore(),
+    bankApprovals: new InMemoryRecordStore(),
     categories: new InMemoryRecordStore(),
     rules: new InMemoryRecordStore(),
     alerts: new InMemoryRecordStore(alerts),
@@ -124,6 +135,7 @@ const TABS = {
   corrections: 'ReceiptCorrections',
   bankSync: 'BankSync',
   bankTransactions: 'BankTransactions',
+  bankApprovals: 'BankApprovals',
   categories: 'Categories',
   rules: 'CategoryRules',
   alerts: 'CategoryAlerts',
@@ -144,6 +156,7 @@ export const openSheetFileStores = async (): Promise<Stores> => {
     corrections: store(TABS.corrections),
     bankSync: store(TABS.bankSync),
     bankTransactions: store(TABS.bankTransactions),
+    bankApprovals: store(TABS.bankApprovals),
     categories: store(TABS.categories),
     rules: store(TABS.rules),
     alerts: store(TABS.alerts),
@@ -168,6 +181,7 @@ export const openGoogleStores = async (
     corrections: new SheetsRecordStore(sheets, TABS.corrections, data[TABS.corrections]),
     bankSync: new SheetsRecordStore(sheets, TABS.bankSync, data[TABS.bankSync]),
     bankTransactions: new SheetsRecordStore(sheets, TABS.bankTransactions, data[TABS.bankTransactions]),
+    bankApprovals: new SheetsRecordStore(sheets, TABS.bankApprovals, data[TABS.bankApprovals]),
     categories: new SheetsRecordStore(sheets, TABS.categories, data[TABS.categories]),
     rules: new SheetsRecordStore(sheets, TABS.rules, data[TABS.rules]),
     alerts: new SheetsRecordStore(sheets, TABS.alerts, data[TABS.alerts]),
@@ -212,11 +226,20 @@ export const createServices = ({
   const productCategories = new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES);
   const ids = new RandomIdGenerator();
   const bankConnectors: BankConnector[] = [];
-  // comdirect pulls and Gemini ticket reading go through the Apps Script relay,
+  // Bank pulls and Gemini ticket reading go through the Apps Script relay,
   // which runs with the Google sign-in.
   const relayScript = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
   if (!demo && google && relayScript)
     bankConnectors.push(new ComdirectConnector(appsScriptRelay(google.accessToken, relayScript)));
+  // The simulator's made-up transactions must never reach a real spreadsheet.
+  const simulate = __ENABLE_BANKING_SIMULATOR__ && !demo && !google && !sheetFile;
+  const enableBanking =
+    !demo && google && relayScript
+      ? new EnableBankingConnector(enableBankingViaAppsScript(google.accessToken, relayScript))
+      : simulate
+        ? new EnableBankingConnector(enableBankingSimulated)
+        : undefined;
+  if (enableBanking) bankConnectors.push(enableBanking);
 
   return {
     accounts: new AccountService({
@@ -251,8 +274,18 @@ export const createServices = ({
       expenses: stores.expenses,
       sync: stores.bankSync,
       raw: stores.bankTransactions,
+      approvals: stores.bankApprovals,
       categories,
       rules: stores.rules,
+      ids,
+    }),
+    approvals: new BankApprovalService({
+      gateway: enableBanking,
+      directory: new BundledBankDirectory(),
+      accounts: stores.accounts,
+      approvals: stores.bankApprovals,
+      raw: stores.bankTransactions,
+      pending: new LocalPendingApprovalStore(`expenspot:${profile}:pending-approval`),
       ids,
     }),
     analytics: new AnalyticsService([

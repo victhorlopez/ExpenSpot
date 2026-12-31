@@ -38,10 +38,11 @@ src/
 Rules: `domain` imports nothing; `application` imports only `domain`; adapters
 implement ports; only `bootstrap` knows concrete adapters.
 
-### Adding a bank
+### Adding a connection
 
-Implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
-`bootstrap/container.ts`, then list the bank and its account types in `BANKS`
+Most banks need no code: they are reached through Enable Banking (see below). For a bank's
+own API, implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
+`bootstrap/container.ts`, then offer it in `connectionsOf`
 (`src/domain/account.ts`). Import, de-duplication, category inheritance and the
 "last pulled" state are handled by `BankImportService`.
 
@@ -83,7 +84,7 @@ and list it in `i18n.ts`.
 ## Google sign-in
 
 Signed-in users' data lives in a `ExpenSpot` spreadsheet in their own Drive (tabs
-`Profile`, `Accounts`, `Expenses`, `ReceiptLines`, `ReceiptCorrections`, `BankSync`, `BankTransactions`). There is no backend:
+`Profile`, `Accounts`, `Expenses`, `ReceiptLines`, `ReceiptCorrections`, `BankSync`, `BankTransactions`, `BankApprovals`). There is no backend:
 the browser talks to Google directly. The `drive.file` scope only lets the app see
 files it created. Without a client id the build runs local-only (localStorage).
 
@@ -114,6 +115,43 @@ Optionally, store your comdirect API `client_id` and `client_secret` in the rela
 `COMDIRECT_CLIENT_SECRET`, then leave those two fields empty in the login form; the
 relay fills them in. Your Zugangsnummer and PIN are always typed per pull and never
 stored, and every login still needs a TAN.
+
+### Enable Banking
+
+In *Accounts* you pick the bank first and then its connection. comdirect offers its own API
+or Enable Banking, every other bank Enable Banking, and all of them "None". Enable Banking
+is a licensed provider: you approve access on your bank's page, and pulls then work without a
+login until the approval expires (180 days for most banks). Your transactions pass through it.
+
+It is shown as "not set up" until the relay has an application id and key:
+
+1. Create the key yourself, so that Enable Banking only ever gets its public half. In Git Bash:
+
+   ```sh
+   openssl req -x509 -newkey rsa:4096 -noenc -days 3650 -subj "//CN=ExpenSpot" \
+     -keyout ~/enablebanking-private.pem -out ~/enablebanking-public.crt
+   ```
+
+2. Register at <https://enablebanking.com> and add a *production* application. Choose to provide
+   your own key and upload `enablebanking-public.crt`, never the `.pem`. The redirect URL is
+   `https://victhorlopez.github.io/ExpenSpot/`, exactly like that.
+3. Activate it by linking your own bank accounts there ("restricted mode"). It then works for
+   those accounts only. Check their terms for the current conditions of personal use.
+4. In the relay's *Script properties*, add the application id as `ENABLE_BANKING_APP_ID` and the
+   whole text of `enablebanking-private.pem` as `ENABLE_BANKING_PRIVATE_KEY`. Then delete the file, or
+   keep it in your password manager.
+
+The key itself cannot be limited to reading. The relay is what keeps it read-only: it forwards
+only the calls to approve access and to read accounts and transactions, never payments.
+
+This connection was written from their documentation and tested only against a simulator, so
+check the first pull of each bank against its own app.
+
+- **Trying it without an account:** `npm run dev`, then open `/?demo=0` without signing in to Google.
+  Enable Banking is simulated there, with a page to approve or refuse. Opening
+  `/enable-banking-dev/revoke` withdraws all approvals. It is not part of the published app.
+- **Bank list:** `npm run banks:update` refreshes `banks.json` from their public list.
+- Only accounts and transactions in euros are supported.
 
 ### Deploying the relay
 
@@ -163,5 +201,5 @@ and at most 20 are kept.
 1. Skeleton with local storage ✅
 2. Google sign-in + Google Sheets storage ✅
 3. Receipt photo + Gemini reading ✅
-4. Bank API pull ✅ (auto-categorisation to come)
+4. Bank API pull ✅ (comdirect; other banks through Enable Banking, not yet tried with a real account)
 5. Profiles and dashboard

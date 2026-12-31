@@ -1,6 +1,6 @@
-import type { Account } from '../../domain/account';
+import { bankName, connectionOf, type Account } from '../../domain/account';
 import { AppError } from '../../domain/appError';
-import { daysSincePull, isStale, pullWindowStart } from '../../domain/bankSync';
+import { daysSincePull, isApproved, isStale, pullWindowStart } from '../../domain/bankSync';
 import { adoptUnassigned } from './adoptUnassigned';
 import { loadCategorizer } from './categorizer';
 import type { Expense } from '../../domain/expense';
@@ -9,6 +9,7 @@ import { findTicketForBooking, isWaitingTicket } from '../../domain/receiptMatch
 import type { BankImportUseCases, BankSyncStatus, ImportResult } from '../ports/in';
 import type {
   AccountRepository,
+  BankApprovalRepository,
   BankConnector,
   BankCredentials,
   BankSyncRepository,
@@ -27,6 +28,8 @@ export interface BankImportDeps {
   expenses: ExpenseRepository;
   sync: BankSyncRepository;
   raw: BankTransactionRepository;
+  /** Needed only by connectors that work with an approval. */
+  approvals?: BankApprovalRepository;
   categories: CategoryRepository;
   rules?: CategoryRuleRepository;
   ids: IdGenerator;
@@ -56,36 +59,74 @@ export class BankImportService implements BankImportUseCases {
   }
 
   async status(accountId: string): Promise<BankSyncStatus> {
-    const { account } = await this.open(accountId);
+    const { account, connector } = await this.open(accountId);
     const state = await this.syncState(accountId);
     const now = this.now();
     return {
       accountId,
       accountName: account.name,
+      ...(connector.supports.includes('approval') ? await this.approvalStatus(account) : { method: 'login' as const }),
       lastPulledAt: state?.lastPulledAt,
       ageDays: daysSincePull(state, now),
       stale: isStale(state, now),
     };
   }
 
-  async pull(
+  async statuses(): Promise<BankSyncStatus[]> {
+    const pullable = (await this.deps.accounts.list()).filter((a) =>
+      this.registry.get(connectionOf(a) ?? '')?.supports.some((kind) => kind !== 'file'),
+    );
+    return Promise.all(pullable.map((a) => this.status(a.id)));
+  }
+
+  pull(
     accountId: string,
     credentials: BankCredentials,
     tan: TanHandler,
     onProgress?: (progress: PullProgress) => void,
     daysBack?: number,
   ): Promise<ImportResult> {
+    return this.run(accountId, 'api', daysBack, (account, connector, earliest) =>
+      connector.fetchTransactions({
+        kind: 'api', accountType: account.type ?? 'giro', credentials, tan, earliest, onProgress,
+      }),
+    );
+  }
+
+  pullApproved(accountId: string, onProgress?: (progress: PullProgress) => void, daysBack?: number): Promise<ImportResult> {
+    return this.run(accountId, 'approval', daysBack, async (account, connector, earliest) => {
+      const approval = await this.approvalOf(account);
+      const { bankAccount } = account;
+      const expired = () => new AppError('approvalNeeded', { bank: bankName(account.bankId ?? '') });
+      if (!bankAccount || !isApproved(approval, this.now())) throw expired();
+      try {
+        return await connector.fetchTransactions({
+          kind: 'approval', sessionId: approval.sessionId, bankAccount, earliest, onProgress,
+        });
+      } catch (e) {
+        // Withdrawn at the bank, or replaced by a newer one: from now on, ask to connect again.
+        if (!(e instanceof AppError) || e.code !== 'approvalNeeded') throw e;
+        await this.deps.approvals?.remove(approval.id);
+        throw expired();
+      }
+    });
+  }
+
+  private async run(
+    accountId: string,
+    kind: 'api' | 'approval',
+    daysBack: number | undefined,
+    fetch: (account: Account, connector: BankConnector, earliest: string) => Promise<BankTransaction[]>,
+  ): Promise<ImportResult> {
     // Guards against a double click or a second popup starting a parallel pull.
     if (this.pulling) throw new AppError('pullRunning');
     this.pulling = true;
     try {
-      const { account, connector } = await this.open(accountId, 'api');
+      const { account, connector } = await this.open(accountId, kind);
       await adoptUnassigned(account, this.deps);
       const state = await this.syncState(accountId);
       const earliest = pullWindowStart(state, this.now(), daysBack);
-      const txs = await connector.fetchTransactions({
-        kind: 'api', accountType: account.type ?? 'giro', credentials, tan, earliest, onProgress,
-      });
+      const txs = await fetch(account, connector, earliest);
       const result = await this.store(account, connector, txs);
       // Only after the sheet save succeeded: a failed pull is simply retried next time.
       const newest = txs.reduce((max, t) => (t.date > max ? t.date : max), state?.lastBookingDate ?? '');
@@ -100,15 +141,25 @@ export class BankImportService implements BankImportUseCases {
     }
   }
 
-  /** The account and the connector of its bank. */
-  private async open(id: string, kind?: 'file' | 'api'): Promise<{ account: Account; connector: BankConnector }> {
+  /** The account and the connector it is pulled with. */
+  private async open(id: string, kind?: 'file' | 'api' | 'approval'): Promise<{ account: Account; connector: BankConnector }> {
     const account = (await this.deps.accounts.list()).find((a) => a.id === id);
     if (!account) throw new AppError('accountUnknown', { id });
-    const connector = this.registry.get(account.bankId ?? '');
+    const connector = this.registry.get(connectionOf(account) ?? '');
     if (!connector) throw new Error(`No bank connector for account ${id}`);
     if (kind && !connector.supports.includes(kind))
       throw new Error(`${connector.displayName} does not support ${kind} import`);
     return { account, connector };
+  }
+
+  private async approvalOf(account: Account) {
+    return (await this.deps.approvals?.list())?.find((a) => a.id === account.bankId);
+  }
+
+  private async approvalStatus(account: Account) {
+    const approval = await this.approvalOf(account);
+    const state = !account.bankAccount ? 'none' : isApproved(approval, this.now()) ? 'valid' : 'expired';
+    return { method: 'approval', approval: state, approvedUntil: state === 'valid' ? approval?.validUntil : undefined } as const;
   }
 
   private async syncState(id: string) {

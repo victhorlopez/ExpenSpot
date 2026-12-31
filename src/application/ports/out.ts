@@ -1,9 +1,9 @@
 // Driven ports: interfaces the application needs; adapters implement them.
 // Every persisted thing goes through a RecordStore so the backend (localStorage
 // today, Google Sheets later) can be swapped in bootstrap/container.ts alone.
-import type { Account, AccountType } from '../../domain/account';
+import type { Account, AccountType, BankRef } from '../../domain/account';
 import { AppError, type ErrorCode, type ErrorParams } from '../../domain/appError';
-import type { BankSyncState } from '../../domain/bankSync';
+import type { BankApproval, BankSyncState } from '../../domain/bankSync';
 import type { Category } from '../../domain/category';
 import type { CategoryAlert } from '../../domain/categoryAlerts';
 import type { CategoryRule } from '../../domain/categoryRules';
@@ -101,6 +101,7 @@ export interface BankTransactionRecord {
 
 export type BankSyncRepository = RecordStore<BankSyncState>;
 export type BankTransactionRepository = RecordStore<BankTransactionRecord>;
+export type BankApprovalRepository = RecordStore<BankApproval>;
 
 /** Login data typed (or autofilled by a password manager) for one pull; never stored. */
 export interface BankCredentials {
@@ -126,6 +127,7 @@ export type PullProgress =
   | { step: 'account'; type: AccountType }
   | { step: 'fetching'; count: number };
 
+/** A pull that logs in to the bank each time. */
 export interface ApiPullInput {
   kind: 'api';
   /** Which of the accounts behind this login to read. */
@@ -137,15 +139,66 @@ export interface ApiPullInput {
   onProgress?: (progress: PullProgress) => void;
 }
 
-export type BankImportInput = { kind: 'file'; file: File } | ApiPullInput;
+/** A pull with an approval the user gave earlier. */
+export interface ApprovalPullInput {
+  kind: 'approval';
+  sessionId: string;
+  /** Which of the approved accounts to read (Account.bankAccount). */
+  bankAccount: string;
+  /** Fetch bookings on or after this date (YYYY-MM-DD); older ones are dropped. */
+  earliest: string;
+  onProgress?: (progress: PullProgress) => void;
+}
 
-/** Implemented once per bank. Register new ones in bootstrap/container.ts. */
+export type BankImportInput = { kind: 'file'; file: File } | ApiPullInput | ApprovalPullInput;
+
+/** Implemented once per connection. Register new ones in bootstrap/container.ts. */
 export interface BankConnector {
   readonly id: string;
   readonly displayName: string;
-  /** Which input kinds this connector supports: a CSV file or a live API pull. */
+  /** Which input kinds this connector supports: a CSV file, or a pull with a login or with an approval. */
   readonly supports: readonly BankImportInput['kind'][];
   fetchTransactions(input: BankImportInput): Promise<BankTransaction[]>;
+}
+
+/** An account the user approved, to choose from. */
+export interface ApprovedAccount {
+  /** The same in every later approval; saved as Account.bankAccount. */
+  readonly id: string;
+  readonly name: string;
+  readonly iban?: string;
+  readonly currency?: string;
+}
+
+/** Asking for, and using, the user's approval at their bank. */
+export interface BankApprovalGateway {
+  /** Whether the relay has the key it needs. */
+  ready(): Promise<boolean>;
+  /** Returns the page where the user approves. It leads back to redirectUrl with a code and the state. */
+  start(request: { bank: BankRef; state: string; redirectUrl: string; validUntil: string; language: string }): Promise<string>;
+  finish(code: string): Promise<{ sessionId: string; validUntil: string; accounts: ApprovedAccount[] }>;
+  accounts(sessionId: string): Promise<ApprovedAccount[]>;
+}
+
+export interface BankInfo extends BankRef {
+  /** Longest approval the bank gives, in days. */
+  readonly maxDays: number;
+}
+
+/** The banks Enable Banking can reach. */
+export interface BankDirectory {
+  list(): Promise<BankInfo[]>;
+}
+
+/** An approval the user is giving at their bank right now. Kept on this device: they leave the page for it. */
+export interface PendingApproval {
+  readonly state: string;
+  readonly accountId: string;
+}
+export interface PendingApprovalStore {
+  save(pending: PendingApproval): void;
+  /** Returns it and forgets it: each approval can be used once. */
+  take(): PendingApproval | undefined;
 }
 
 export interface IdGenerator {

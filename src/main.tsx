@@ -1,6 +1,7 @@
 import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './adapters/in/ui/App';
+import { captureApprovalReturn } from './adapters/in/ui/banksync/approvalReturn';
 import { I18nProvider } from './adapters/in/ui/i18n/I18nContext';
 import { ServicesProvider } from './adapters/in/ui/ServicesContext';
 import { createServices, openSheetFileStores } from './bootstrap/container';
@@ -14,6 +15,8 @@ for (const key of Object.keys(localStorage)) {
   if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key)!);
   localStorage.removeItem(key);
 }
+
+captureApprovalReturn();
 
 const DEMO_KEY = 'expenspot:demo';
 // Demo data is shown when signed out; ?demo=0 (or ?demo=1 to undo) switches to local-only data for the session.

@@ -9,7 +9,7 @@ import type { Period } from '../../domain/period';
 import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptLineRecord } from '../../domain/receipt';
 import type { MatchResult } from '../../domain/receiptMatch';
-import type { BankCredentials, BankImportInput, PullProgress, TanHandler } from './out';
+import type { ApprovedAccount, BankCredentials, BankImportInput, BankInfo, PullProgress, TanHandler } from './out';
 
 export interface NewExpenseInput {
   date: string;
@@ -74,7 +74,7 @@ export interface AccountUseCases {
   list(): Promise<Account[]>;
   /** A bank's first Girokonto takes over the transactions pulled before accounts existed. */
   add(input: AccountInput): Promise<Account>;
-  /** The bank and type are fixed once the account has transactions. */
+  /** The bank and connection are fixed once the account has transactions. */
   update(id: string, input: AccountInput): Promise<Account>;
   usage(): Promise<ReadonlyMap<string, AccountUsage>>;
   /** Its transactions move to another account, or to none. Refused when it holds bank transactions. */
@@ -180,6 +180,11 @@ export interface ImportResult {
 export interface BankSyncStatus {
   accountId: string;
   accountName: string;
+  /** 'login' asks for bank credentials at each pull; 'approval' uses one given earlier. */
+  method: 'login' | 'approval';
+  /** With an approval: whether it can be used now. 'none' until the account has been connected. */
+  approval?: 'none' | 'valid' | 'expired';
+  approvedUntil?: string;
   lastPulledAt?: string;
   /** Whole days since the last pull; null if never pulled. */
   ageDays: number | null;
@@ -191,6 +196,8 @@ export interface BankImportUseCases {
   connectors(): { id: string; displayName: string; supports: readonly BankImportInput['kind'][] }[];
   import(accountId: string, input: { kind: 'file'; file: File }): Promise<ImportResult>;
   status(accountId: string): Promise<BankSyncStatus>;
+  /** One per account that can be pulled here. */
+  statuses(): Promise<BankSyncStatus[]>;
   /**
    * Pulls an account's new transactions over the bank's API. Only one pull runs at a time.
    * daysBack re-reads that much history instead of continuing from the last booking.
@@ -202,6 +209,41 @@ export interface BankImportUseCases {
     onProgress?: (progress: PullProgress) => void,
     daysBack?: number,
   ): Promise<ImportResult>;
+  /** The same for an account the user approved earlier. */
+  pullApproved(accountId: string, onProgress?: (progress: PullProgress) => void, daysBack?: number): Promise<ImportResult>;
+}
+
+/** What the bank sends the user back with. */
+export interface ApprovalReturn {
+  state: string;
+  code?: string;
+  error?: string;
+}
+
+export interface BankAccountChoice extends ApprovedAccount {
+  /** Why it cannot be chosen: linked to another account, or not in euros. */
+  readonly problem?: 'taken' | 'currency';
+}
+
+export interface BankApprovalUseCases {
+  /** Whether this build can reach Enable Banking at all (signed in, with a relay). */
+  available(): boolean;
+  /** Whether it is also set up in the relay. */
+  ready(): Promise<boolean>;
+  /** Every bank that can be connected. */
+  banks(): Promise<BankInfo[]>;
+  /**
+   * Starts connecting an account: either the page where the user approves, or, when the
+   * bank is approved already, its accounts to choose from. `again` always asks the bank.
+   */
+  connect(
+    accountId: string,
+    page: { redirectUrl: string; language: string },
+    again?: boolean,
+  ): Promise<{ kind: 'redirect'; url: string } | { kind: 'choose'; choices: BankAccountChoice[] }>;
+  /** Back from the bank. No choices when the account was only reconnected. */
+  finish(back: ApprovalReturn): Promise<{ accountId: string; choices?: BankAccountChoice[] }>;
+  choose(accountId: string, bankAccount: string): Promise<void>;
 }
 
 export interface SourceInfo {

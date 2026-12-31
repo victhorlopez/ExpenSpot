@@ -7,4 +7,6 @@ export * from './components';
 export * from './data';
 export { Icon, type IconName } from './Icon';
 export * from './MonthRangePicker';
+export * from './SearchSelect';
+export { searchOptions, type SearchOption } from './search';
 export { seriesColor, type SeriesColor } from './series';

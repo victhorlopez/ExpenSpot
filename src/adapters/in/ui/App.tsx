@@ -5,6 +5,7 @@ import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
 import { AccountsPage } from './accounts/AccountsPage';
 import { AccountButton } from './account/AccountButton';
+import { hasApprovalReturn } from './banksync/approvalReturn';
 import { BankSyncProvider, useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
 import { LANGUAGES, type Language } from './i18n/i18n';
@@ -68,7 +69,7 @@ const DemoBanner = ({ account }: Props) => {
   return (
     <Banner>
       <span>
-        <strong>{t.account.demoTitle}</strong> {t.account.demoText}
+        <strong>{t.account.demoTitle}</strong> {hasApprovalReturn() ? t.bank.signInToFinish : t.account.demoText}
       </span>
       {state.status === 'signed-out' && (
         <Button variant="outlined" size="sm" onClick={signIn}>{t.account.signIn}</Button>

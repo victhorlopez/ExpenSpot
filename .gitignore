@@ -4,6 +4,9 @@ dist
 .env*
 !.env.example
 comdirect_rest_api_swagger.json
+# Private keys belong in the relay's Script Properties only
+*.pem
+*.key
 *.tsbuildinfo
 ticket.jpg
 ticket2.jpg

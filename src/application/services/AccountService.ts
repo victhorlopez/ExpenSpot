@@ -1,4 +1,4 @@
-import { makeAccount, type Account, type AccountInput } from '../../domain/account';
+import { connectionOf, makeAccount, type Account, type AccountInput } from '../../domain/account';
 import { AppError } from '../../domain/appError';
 import { isBankExpense } from '../../domain/receiptMatch';
 import type { AccountUsage, AccountUseCases } from '../ports/in';
@@ -37,16 +37,18 @@ export class AccountService implements AccountUseCases {
     const all = await this.list();
     const current = find(all, id);
     const updated = makeAccount(id, input, all);
-    const moved = updated.bankId !== current.bankId || updated.type !== current.type;
+    const moved =
+      updated.bankId !== current.bankId || connectionOf(updated) !== connectionOf(current) || updated.type !== current.type;
     if (moved) {
       const { expenses, pulled } = await this.usageOf(id);
       if (expenses || pulled) throw new AppError('accountLocked');
       // Its last pull, if any, was of another account at the bank.
       await this.forgetPull(id);
     }
-    await this.d.accounts.save(updated);
-    if (moved) await adoptUnassigned(updated, this.d);
-    return updated;
+    const saved = moved || !current.bankAccount ? updated : { ...updated, bankAccount: current.bankAccount };
+    await this.d.accounts.save(saved);
+    if (moved) await adoptUnassigned(saved, this.d);
+    return saved;
   }
 
   async usage(): Promise<ReadonlyMap<string, AccountUsage>> {

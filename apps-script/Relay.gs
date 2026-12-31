@@ -1,5 +1,5 @@
 /**
- * ExpenSpot relay: comdirect banking requests and Gemini ticket reading.
+ * ExpenSpot relay: comdirect and Enable Banking requests, and Gemini ticket reading.
  *
  * Browsers may not call api.comdirect.de (it refuses cross-site requests), so the
  * ExpenSpot page asks this script to forward each request, through the Apps Script
@@ -92,4 +92,63 @@ function gemini(model, request) {
     }
   );
   return { status: res.getResponseCode(), body: res.getContentText() };
+}
+
+/**
+ * Enable Banking: signs each request with the application's private key, which is kept
+ * in this script's Script Properties and never reaches the browser:
+ *   ENABLE_BANKING_APP_ID       the application id
+ *   ENABLE_BANKING_PRIVATE_KEY  the whole .pem file (it starts with BEGIN PRIVATE KEY)
+ * Only approving access and reading accounts is forwarded, never payments.
+ */
+var EB_BASE = 'https://api.enablebanking.com';
+var EB_ALLOWED = [
+  /^POST \/auth$/,
+  /^POST \/sessions$/,
+  /^GET \/sessions\/[\w-]+$/,
+  /^GET \/accounts\/[\w-]+\/details$/,
+  /^GET \/accounts\/[\w-]+\/transactions(\?[^#\s]*)?$/,
+];
+
+/** Whether the id and key are there; the app shows Enable Banking as not set up until they are. */
+function enableBankingReady() {
+  var props = PropertiesService.getScriptProperties();
+  return !!(props.getProperty('ENABLE_BANKING_APP_ID') && props.getProperty('ENABLE_BANKING_PRIVATE_KEY'));
+}
+
+function enableBanking(req) {
+  var call = req && req.method + ' ' + req.path;
+  if (!EB_ALLOWED.some(function (allowed) { return allowed.test(call); })) throw new Error('Not allowed: ' + call);
+  var options = {
+    method: req.method.toLowerCase(),
+    headers: { Authorization: 'Bearer ' + enableBankingToken_(), Accept: 'application/json' },
+    muteHttpExceptions: true,
+    followRedirects: false,
+  };
+  if (req.body) {
+    options.payload = req.body;
+    options.contentType = 'application/json';
+  }
+  var res = UrlFetchApp.fetch(EB_BASE + req.path, options);
+  return { status: res.getResponseCode(), body: res.getContentText() };
+}
+
+/** A token for the next five minutes. The final _ keeps this from being called from outside. */
+function enableBankingToken_() {
+  if (!enableBankingReady())
+    throw new Error('ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY are not set in the relay script properties.');
+  var props = PropertiesService.getScriptProperties();
+  var now = Math.floor(Date.now() / 1000);
+  var part = function (value) { return Utilities.base64EncodeWebSafe(value).replace(/=+$/, ''); };
+  var unsigned =
+    part(JSON.stringify({ typ: 'JWT', alg: 'RS256', kid: props.getProperty('ENABLE_BANKING_APP_ID').trim() })) + '.' +
+    part(JSON.stringify({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: now, exp: now + 300 }));
+  return unsigned + '.' + part(Utilities.computeRsaSha256Signature(unsigned, pem_(props.getProperty('ENABLE_BANKING_PRIVATE_KEY'))));
+}
+
+/** The properties page may turn the key's line breaks into spaces, so they are put back. */
+function pem_(text) {
+  var found = /-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/.exec(text.replace(/\\n/g, ' '));
+  if (!found) throw new Error('ENABLE_BANKING_PRIVATE_KEY must start with BEGIN PRIVATE KEY. See "Enable Banking" in the README.');
+  return '-----BEGIN PRIVATE KEY-----\n' + found[1].replace(/\s+/g, '').match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----\n';
 }

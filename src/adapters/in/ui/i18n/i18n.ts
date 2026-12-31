@@ -78,6 +78,7 @@ export const createI18n = (language: Language) => {
     periodLabel: (p: Period) =>
       p.from === p.to ? monthLabel(p.from, 'long') : `${monthLabel(p.from)} – ${monthLabel(p.to)}`,
     dayLabel: (iso: string) => date(iso, { day: 'numeric', month: 'short' }),
+    dateLabel: (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' }),
     dateTimeLabel: (iso: string) => new Date(iso).toLocaleString(locale),
     categoryLabel,
     categoryName: (categories: readonly Category[], id: string): string => {

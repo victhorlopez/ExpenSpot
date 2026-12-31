@@ -1,9 +1,10 @@
 import { Banner, Button, Card, Icon, IconButton, ItemList, Modal, PageTitle, Select, seriesColor, Text } from '@kit';
 import { useState } from 'react';
-import type { AccountUsage } from '../../../../application/ports/in';
-import { ACCOUNT_TYPE_NAME, BANKS, type Account } from '../../../../domain/account';
+import type { AccountUsage, BankSyncStatus } from '../../../../application/ports/in';
+import { ACCOUNT_TYPE_NAME, bankName, connectionOf, type Account } from '../../../../domain/account';
 import { useBankSync } from '../banksync/BankSync';
 import { useAsync } from '../common/useAsync';
+import type { Messages } from '../i18n/en';
 import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 import { accountOptions } from '../transactions/accountOptions';
@@ -12,15 +13,15 @@ import { AccountForm } from './AccountForm';
 const NO_USAGE: AccountUsage = { expenses: 0, pulled: false };
 
 export const AccountsPage = () => {
-  const { accounts } = useServices();
-  const { version } = useBankSync();
-  const { t, errorText, dateTimeLabel } = useI18n();
+  const { accounts, banks } = useServices();
+  const { version, connect } = useBankSync();
+  const { t, errorText, dateTimeLabel, dateLabel } = useI18n();
   const [state, reload] = useAsync(
     async () => {
-      const [list, usage] = await Promise.all([accounts.list(), accounts.usage()]);
-      return { list, usage };
+      const [list, usage, statuses] = await Promise.all([accounts.list(), accounts.usage(), banks.statuses()]);
+      return { list, usage, statusOf: new Map(statuses.map((s) => [s.accountId, s])) };
     },
-    [accounts, version],
+    [accounts, banks, version],
   );
   const data = state.data;
   const [editing, setEditing] = useState<Account | null>(null);
@@ -52,9 +53,10 @@ export const AccountsPage = () => {
           key={editing?.id ?? 'new'}
           editing={editing ?? undefined}
           locked={!!editing && isLocked(usageOf(editing))}
-          onSaved={() => {
+          onSaved={(saved) => {
             closeForm();
             reload();
+            if (connectionOf(saved) === 'enablebanking' && !saved.bankAccount) connect(saved.id);
           }}
         />
       )}
@@ -68,6 +70,7 @@ export const AccountsPage = () => {
               divided
               items={data.list.map((a, i) => {
                 const used = usageOf(a);
+                const status = data.statusOf.get(a.id);
                 return {
                   key: a.id,
                   icon: a.bankId ? 'wallet' : 'money',
@@ -75,17 +78,23 @@ export const AccountsPage = () => {
                   title: a.name,
                   meta: (
                     <>
-                      {a.bankId && a.type && (
-                        <span>{BANKS.find((b) => b.id === a.bankId)?.name ?? a.bankId} · {ACCOUNT_TYPE_NAME[a.type]}</span>
-                      )}
-                      <span>{t.accounts.transactions(used.expenses)}</span>
                       {a.bankId && (
+                        <span>{[bankName(a.bankId), a.type ? ACCOUNT_TYPE_NAME[a.type] : a.connection && t.accounts.connections[a.connection]].filter(Boolean).join(' · ')}</span>
+                      )}
+                      {status?.approval && <span>{approvalText(status, t, dateLabel)}</span>}
+                      <span>{t.accounts.transactions(used.expenses)}</span>
+                      {connectionOf(a) && (
                         <span>{used.lastPulledAt ? t.accounts.lastPulled(dateTimeLabel(used.lastPulledAt)) : t.accounts.neverPulled}</span>
                       )}
                     </>
                   ),
                   actions: (
                     <>
+                      {status?.approval && status.approval !== 'valid' && (
+                        <Button variant="tonal" size="sm" onClick={() => connect(a.id)}>
+                          {status.approval === 'none' ? t.bank.connect : t.bank.reconnect}
+                        </Button>
+                      )}
                       <IconButton icon="edit" label={t.accounts.edit(a.name)} onClick={() => { setAdding(false); setEditing(a); window.scrollTo({ top: 0 }); }} />
                       <IconButton icon="delete" label={t.accounts.delete(a.name)} onClick={() => setDeleting(a)} />
                     </>
@@ -113,6 +122,13 @@ export const AccountsPage = () => {
     </div>
   );
 };
+
+const approvalText = (s: BankSyncStatus, t: Messages, dateLabel: (iso: string) => string): string =>
+  s.approval === 'none'
+    ? t.accounts.notConnected
+    : s.approval === 'expired'
+      ? t.accounts.approvalExpired
+      : t.accounts.approvedUntil(dateLabel(s.approvedUntil!));
 
 const DeleteDialog = ({
   account,

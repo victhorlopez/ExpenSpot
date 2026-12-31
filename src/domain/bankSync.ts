@@ -20,6 +20,22 @@ export interface BankSyncState {
   readonly lastBookingDate?: string;
 }
 
+/**
+ * The user's approval for reading one bank through Enable Banking (one row in the
+ * BankApprovals tab). Shared by that bank's accounts and by all devices. Useless
+ * without the key kept in the relay.
+ */
+export interface BankApproval {
+  /** The bank id. */
+  readonly id: string;
+  readonly sessionId: string;
+  /** ISO timestamp. */
+  readonly validUntil: string;
+}
+
+export const isApproved = (approval: BankApproval | undefined, now: Date): approval is BankApproval =>
+  !!approval && Date.parse(approval.validUntil) > now.getTime();
+
 const DAY_MS = 86_400_000;
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (iso: string, days: number) => isoDate(new Date(Date.parse(iso) + days * DAY_MS));
