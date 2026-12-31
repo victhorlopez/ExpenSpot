@@ -22,6 +22,7 @@ import { LocalActiveWorkoutStore } from '../adapters/out/local/LocalActiveWorkou
 import { LocalPendingApprovalStore } from '../adapters/out/local/LocalPendingApprovalStore';
 import { InMemoryActiveWorkoutStore } from '../adapters/out/memory/InMemoryActiveWorkoutStore';
 import { InMemoryPendingScanStore } from '../adapters/out/memory/InMemoryPendingScanStore';
+import { zeppCsv } from '../adapters/out/zepp/zeppCsv';
 import type {
   AccountUseCases,
   AnalyticsUseCases,
@@ -31,11 +32,13 @@ import type {
   CategoryRuleUseCases,
   CategoryUseCases,
   ExpenseUseCases,
+  HealthUseCases,
   ReceiptUseCases,
   TrainingUseCases,
 } from '../application/ports/in';
 import type {
   AccountRepository,
+  ActiveWorkoutStore,
   BankApprovalRepository,
   BankConnector,
   BankSyncRepository,
@@ -44,11 +47,15 @@ import type {
   CategoryRuleRepository,
   CustomCategoryRepository,
   ExpenseRepository,
+  HealthProfileRepository,
+  IdGenerator,
   ReceiptCorrectionRepository,
   ReceiptLineRepository,
   ReceiptParser,
   RoutineRepository,
+  SyncedStore,
   TrainingLogRepository,
+  WeighInRepository,
 } from '../application/ports/out';
 import { ReceiptParserUnavailableError } from '../application/ports/out';
 import { AccountService } from '../application/services/AccountService';
@@ -59,6 +66,7 @@ import { CategoryService } from '../application/services/CategoryService';
 import { BankApprovalService } from '../application/services/BankApprovalService';
 import { BankImportService } from '../application/services/BankImportService';
 import { ExpenseService } from '../application/services/ExpenseService';
+import { HealthService } from '../application/services/HealthService';
 import { ReceiptService } from '../application/services/ReceiptService';
 import { TrainingService } from '../application/services/TrainingService';
 import { ExpensesSource } from '../application/sources/ExpensesSource';
@@ -77,8 +85,11 @@ export interface AppServices {
   rules: CategoryRuleUseCases;
   alerts: CategoryAlertUseCases;
   training: TrainingUseCases;
-  /** True when training works from this device's copy, without the spreadsheet. */
-  trainingOffline: boolean;
+  health: HealthUseCases;
+  /** FitSpot's changes that wait on this device. */
+  fitSync: SyncedStore;
+  /** True when FitSpot works from this device's copy, without the spreadsheet. */
+  fitOffline: boolean;
   /** True when showing generated sample data that is never saved. */
   demo: boolean;
   /** Link to the Google spreadsheet holding the data, when signed in. */
@@ -102,6 +113,8 @@ export interface Stores {
   alerts: CategoryAlertRepository;
   routines: RoutineRepository;
   trainingLog: TrainingLogRepository;
+  weighIns: WeighInRepository;
+  healthProfile: HealthProfileRepository;
 }
 
 /** What signing in with Google provides: Sheets-backed stores plus the token for the comdirect relay. */
@@ -125,10 +138,12 @@ const localStores = (profile: string): Stores => ({
   alerts: new LocalStorageRecordStore(`expenspot:${profile}:category-alerts`),
   routines: new LocalStorageRecordStore(`expenspot:${profile}:training-routine`),
   trainingLog: new LocalStorageRecordStore(`expenspot:${profile}:training-log`),
+  weighIns: new LocalStorageRecordStore(`expenspot:${profile}:weights`),
+  healthProfile: new LocalStorageRecordStore(`expenspot:${profile}:health-profile`),
 });
 
 const demoStores = (): Stores => {
-  const { accounts, expenses, lines, alerts, routine, trainingLog } = demoData(new Date());
+  const { accounts, expenses, lines, alerts, routine, trainingLog, weighIns, healthProfile } = demoData(new Date());
   return {
     accounts: new InMemoryRecordStore(accounts),
     expenses: new InMemoryRecordStore(expenses),
@@ -142,6 +157,8 @@ const demoStores = (): Stores => {
     alerts: new InMemoryRecordStore(alerts),
     routines: new InMemoryRecordStore([routine]),
     trainingLog: new InMemoryRecordStore(trainingLog),
+    weighIns: new InMemoryRecordStore(weighIns),
+    healthProfile: new InMemoryRecordStore([healthProfile]),
   };
 };
 
@@ -158,6 +175,8 @@ const TABS = {
   alerts: 'CategoryAlerts',
   routines: 'TrainingRoutine',
   trainingLog: 'TrainingLog',
+  weighIns: 'Weights',
+  healthProfile: 'HealthProfile',
 } as const;
 const PROFILE_TAB = 'Profile';
 
@@ -181,6 +200,8 @@ export const openSheetFileStores = async (): Promise<Stores> => {
     alerts: store(TABS.alerts),
     routines: store(TABS.routines),
     trainingLog: store(TABS.trainingLog),
+    weighIns: store(TABS.weighIns),
+    healthProfile: store(TABS.healthProfile),
   };
 };
 
@@ -208,6 +229,8 @@ export const openGoogleStores = async (
     alerts: new SheetsRecordStore(sheets, TABS.alerts, data[TABS.alerts]),
     routines: new SheetsRecordStore(sheets, TABS.routines, data[TABS.routines]),
     trainingLog: new SheetsRecordStore(sheets, TABS.trainingLog, data[TABS.trainingLog]),
+    weighIns: new SheetsRecordStore(sheets, TABS.weighIns, data[TABS.weighIns]),
+    healthProfile: new SheetsRecordStore(sheets, TABS.healthProfile, data[TABS.healthProfile]),
   };
 
   const sheetIsEmpty = names.every((t) => data[t].length <= 1);
@@ -288,7 +311,7 @@ export const createServices = ({
     categories: new CategoryService({ categories, expenses: stores.expenses, rules: stores.rules, alerts: stores.alerts }),
     rules: new CategoryRuleService({ rules: stores.rules, categories, expenses: stores.expenses, ids }),
     alerts: new CategoryAlertService({ alerts: stores.alerts, categories, expenses: stores.expenses, ids }),
-    ...training(stores, { demo: demo || !!sheetFile, profile, google, lastEmail }),
+    ...fitServices(stores, { demo: demo || !!sheetFile, profile, google, lastEmail, ids }),
     receipts: new ReceiptService({
       parser: receiptParser(google, relayScript),
       pending: demo || sheetFile ? new InMemoryPendingScanStore() : new IndexedDbPendingScanStore(),
@@ -330,34 +353,48 @@ export const createServices = ({
   };
 };
 
-const trainingKeys = (owner: string) => ({
+const fitKeys = (owner: string) => ({
   routines: `expenspot:fit:${owner}:routine`,
-  log: `expenspot:fit:${owner}:log`,
-  active: `expenspot:fit:${owner}:active`,
+  trainingLog: `expenspot:fit:${owner}:log`,
+  weighIns: `expenspot:fit:${owner}:weights`,
+  healthProfile: `expenspot:fit:${owner}:profile`,
 });
+const activeKey = (owner: string) => `expenspot:fit:${owner}:active`;
 
-/** Signing out leaves nothing behind, except workouts that are unfinished or never reached the spreadsheet. */
-export const forgetTrainingOnDevice = (email: string): void => {
-  const keys = trainingKeys(email);
-  forgetDeviceCopy(keys.routines);
-  forgetDeviceCopy(keys.log);
+/** Signing out leaves nothing behind, except what is unfinished or never reached the spreadsheet. */
+export const forgetFitOnDevice = (email: string): void => {
+  for (const key of Object.values(fitKeys(email))) forgetDeviceCopy(key);
 };
 
-/** Training is used in the gym, so it keeps a copy on the device that works without a connection or sign-in. */
-const training = (
+/** FitSpot is used in the gym, so it keeps a copy on the device that works without a connection or sign-in. */
+const fitServices = (
   stores: Stores,
-  { demo, profile, google, lastEmail }: { demo: boolean; profile: string; google?: GoogleData; lastEmail?: string | null },
-): Pick<AppServices, 'training' | 'trainingOffline'> => {
+  { demo, profile, google, lastEmail, ids }: { demo: boolean; profile: string; google?: GoogleData; lastEmail?: string | null; ids: IdGenerator },
+): Pick<AppServices, 'training' | 'health' | 'fitSync' | 'fitOffline'> => {
   const owner = google?.email ?? lastEmail;
-  if (owner && (google || hasDeviceCopy(trainingKeys(owner).routines))) {
-    const keys = trainingKeys(owner);
-    const routines = new DeviceCopyStore(keys.routines, google?.stores.routines);
-    const log = new DeviceCopyStore(keys.log, google?.stores.trainingLog);
-    const active = new LocalActiveWorkoutStore(keys.active);
-    return { training: new TrainingService({ routines, log, active, synced: [routines, log] }), trainingOffline: !google };
+  const services = (s: Pick<Stores, keyof ReturnType<typeof fitKeys>>, active: ActiveWorkoutStore) => ({
+    training: new TrainingService({ routines: s.routines, log: s.trainingLog, active }),
+    health: new HealthService({ weighIns: s.weighIns, profiles: s.healthProfile, file: zeppCsv, ids }),
+  });
+  if (owner && (google || Object.values(fitKeys(owner)).every((key) => hasDeviceCopy(key)))) {
+    const keys = fitKeys(owner);
+    const copies = {
+      routines: new DeviceCopyStore(keys.routines, google?.stores.routines),
+      trainingLog: new DeviceCopyStore(keys.trainingLog, google?.stores.trainingLog),
+      weighIns: new DeviceCopyStore(keys.weighIns, google?.stores.weighIns),
+      healthProfile: new DeviceCopyStore(keys.healthProfile, google?.stores.healthProfile),
+    };
+    const all: SyncedStore[] = Object.values(copies);
+    const fitSync: SyncedStore = {
+      waiting: () => all.reduce((n, c) => n + c.waiting(), 0),
+      sync: async () => {
+        for (const c of all) await c.sync();
+      },
+    };
+    return { ...services(copies, new LocalActiveWorkoutStore(activeKey(owner))), fitSync, fitOffline: !google };
   }
-  const active = demo ? new InMemoryActiveWorkoutStore() : new LocalActiveWorkoutStore(trainingKeys(profile).active);
-  return { training: new TrainingService({ routines: stores.routines, log: stores.trainingLog, active }), trainingOffline: false };
+  const active = demo ? new InMemoryActiveWorkoutStore() : new LocalActiveWorkoutStore(activeKey(profile));
+  return { ...services(stores, active), fitSync: { waiting: () => 0, sync: async () => {} }, fitOffline: false };
 };
 
 /** Gemini through the relay when signed in, or the dev proxy in `npm run dev`. */

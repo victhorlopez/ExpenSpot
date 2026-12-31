@@ -9,9 +9,10 @@ import { appOf, APPS, rememberApp } from './apps';
 import { hasApprovalReturn } from './banksync/approvalReturn';
 import { BankSyncProvider, useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
+import { HealthPage } from './fit/HealthPage';
 import { RoutinePage } from './fit/RoutinePage';
 import { TrainingPage } from './fit/TrainingPage';
-import { useTrainingSync } from './fit/useTraining';
+import { useFitSync } from './fit/useFitSync';
 import { WorkoutPage } from './fit/WorkoutPage';
 import { LANGUAGES, type Language } from './i18n/i18n';
 import { useI18n } from './i18n/I18nContext';
@@ -57,6 +58,7 @@ const FitNav = () => {
     <>
       <NavItem icon="calendar"><NavLink to="/fit/training">{t.fit.training}</NavLink></NavItem>
       <NavItem icon="dumbbell"><NavLink to="/fit/routine">{t.fit.routine}</NavLink></NavItem>
+      <NavItem icon="heart"><NavLink to="/fit/health">{t.health.title}</NavLink></NavItem>
     </>
   );
 };
@@ -78,12 +80,12 @@ const AppActions = ({ account }: Props) => {
 };
 
 const DemoBanner = ({ account }: Props) => {
-  const { demo, trainingOffline } = useServices();
+  const { demo, fitOffline } = useServices();
   const { t } = useI18n();
   const app = appOf(useLocation().pathname);
   const { state, signIn } = account;
-  // Training goes on with the user's own data when there is no connection.
-  const own = app.id === 'fit' && trainingOffline;
+  // FitSpot goes on with the user's own data when there is no connection.
+  const own = app.id === 'fit' && fitOffline;
   if (!demo && !own) return null;
   if (own && state.status === 'connecting') return null;
   return (
@@ -103,7 +105,7 @@ const Shell = ({ account, children }: Props & { children: ReactNode }) => {
   const app = appOf(useLocation().pathname);
   const navigate = useNavigate();
   useEffect(() => rememberApp(app), [app]);
-  useTrainingSync();
+  useFitSync();
   return (
     <AppShell
       brand={
@@ -142,6 +144,7 @@ export const App = ({ account }: Props) => (
             <Route path="/shopping/scan" element={<ScanPage />} />
             <Route path="/fit/training" element={<TrainingPage />} />
             <Route path="/fit/routine" element={<RoutinePage />} />
+            <Route path="/fit/health" element={<HealthPage />} />
             <Route path="/fit/workout" element={<WorkoutPage />} />
             <Route path="/fit/*" element={<Navigate to="/fit/training" replace />} />
             <Route path="*" element={<DashboardPage sourceId="expenses" />} />

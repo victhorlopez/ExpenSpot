@@ -74,6 +74,9 @@ export const createI18n = (language: Language) => {
       if (Math.abs(v) >= 1000) return thousands(v / 1000);
       return language === 'en' ? `€${Math.round(v)}` : `${Math.round(v)} €`;
     },
+    /** A plain figure, with a sign when it is a difference. */
+    number: (value: number, digits = 1, signed = false) =>
+      value.toLocaleString(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits, signDisplay: signed ? 'exceptZero' : 'auto' }),
     monthLabel,
     periodLabel: (p: Period) =>
       p.from === p.to ? monthLabel(p.from, 'long') : `${monthLabel(p.from)} – ${monthLabel(p.to)}`,

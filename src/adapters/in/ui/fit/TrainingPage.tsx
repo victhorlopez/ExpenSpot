@@ -9,10 +9,11 @@ import { ConfirmModal } from './ConfirmModal';
 import { RoutineSetup } from './RoutineSetup';
 import { setsText } from './sets';
 import { useTraining } from './useTraining';
+import { WaitingBanner } from './WaitingBanner';
 
 /** What to train this week, and what was done. */
 export const TrainingPage = () => {
-  const { training, trainingOffline } = useServices();
+  const { training } = useServices();
   const { t, errorText, weekdayLabel, dayLabel } = useI18n();
   const navigate = useNavigate();
   const [state, reload] = useTraining();
@@ -36,7 +37,7 @@ export const TrainingPage = () => {
   });
 
   const week = weekOf(chosen);
-  const { routine, sessions = [], active, waiting = 0 } = data ?? {};
+  const { routine, sessions = [], active } = data ?? {};
   // At the top of the page: on a phone the day itself is below the whole week.
   const startable = routine && !active && !sessions.some((s) => s.date === today) && plannedDay(routine, today).kind === 'workout';
   const empty = data && !routine && !sessions.length;
@@ -54,12 +55,7 @@ export const TrainingPage = () => {
       </div>
       {state.status === 'error' && <Banner tone="error">{t.fit.loadError(errorText(state.error))}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
-      {waiting > 0 && (
-        <Banner tone="warning">
-          <span>{t.fit.waiting(waiting)}</span>
-          {!trainingOffline && <Button variant="outlined" size="sm" onClick={() => run(() => training.sync())}>{t.fit.send}</Button>}
-        </Banner>
-      )}
+      <WaitingBanner onSent={reload} />
       {active && (
         <Banner>
           <span>{t.fit.otherOpen(active.workoutName, dayLabel(active.date))}</span>

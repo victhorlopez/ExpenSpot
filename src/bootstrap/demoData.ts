@@ -1,6 +1,7 @@
 import type { Account } from '../domain/account';
 import { ALL_SPENDING_ID, type CategoryAlert } from '../domain/categoryAlerts';
 import type { Expense } from '../domain/expense';
+import type { HealthProfile, WeighIn } from '../domain/health';
 import { money } from '../domain/money';
 import { addDays, plannedDay, startWorkout, type Routine, type TrainingSession } from '../domain/training';
 import { templateWorkouts } from '../domain/trainingTemplates';
@@ -95,7 +96,7 @@ export const demoData = (today: Date) => {
     id: id(), categoryId, period: 'month', limitCents, warnAt: 0.8, createdAt: today.toISOString(),
   });
   const alerts = [budget(ALL_SPENDING_ID, 180000), budget('eating-out', 10000), budget('groceries', 40000)];
-  return { accounts, expenses, lines, alerts, ...demoTraining(isoToday(today)) };
+  return { accounts, expenses, lines, alerts, ...demoTraining(isoToday(today)), ...demoHealth(today) };
 };
 
 const isoToday = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
@@ -114,4 +115,23 @@ const demoTraining = (today: string): { routine: Routine; trainingLog: TrainingS
     trainingLog.push({ id: date, date, workoutId, workoutName, exercises: exercises.map(({ name, weight }) => ({ name, weight, reps: ['10', '9', '8'] })) });
   }
   return { routine, trainingLog };
+};
+
+/** A year on the scale, most mornings, losing slowly. */
+const demoHealth = (today: Date): { weighIns: WeighIn[]; healthProfile: HealthProfile } => {
+  const rand = rng(7);
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const weighIns: WeighIn[] = [];
+  for (let back = 365; back >= 0; back--) {
+    const wobble = rand() - 0.5;
+    if (rand() > 0.6 && back > 0) continue;
+    const kg = round(78 + 6 * (back / 365) ** 1.4 + wobble * 1.2);
+    const fatPct = round(18 + 5 * (back / 365) + wobble);
+    const time = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, 7, 30).toISOString();
+    weighIns.push({
+      id: `demo-weight-${back}`, time, kg, fatPct, waterPct: round((100 - fatPct) * 0.69), muscleKg: round(kg * (1 - fatPct / 100) * 0.95),
+      boneKg: 3.2, visceralFat: Math.round(8 + 3 * (back / 365)), basalKcal: Math.round(370 + 21.6 * kg * (1 - fatPct / 100)),
+    });
+  }
+  return { weighIns, healthProfile: { id: 'profile', heightCm: 178, goalKg: 75 } };
 };

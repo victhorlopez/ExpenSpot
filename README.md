@@ -2,7 +2,7 @@
 
 Personal apps that run in your browser and keep your data in a spreadsheet in your own Google Drive:
 **ExpenSpot** tracks your expenses, and **FitSpot**, still being built, is for training, weight and diet.
-FitSpot has training so far.
+FitSpot has training and weight so far.
 The button with the app's name, at the top of the menu, changes between them. The repository, the web
 address and the spreadsheet are called ExpenSpot.
 
@@ -42,7 +42,10 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
   rest. Rest days only go in between the workouts, so the routine is not tied to weekdays. Everything can be edited.
 - **Weekly calendar:** what to train each day. If you rest on a training day, the workouts after it move by one day.
 - **Doing a workout:** one weight per exercise and a button for each set, next to what you did last time.
-- **Offline:** once you have opened the app signed in on a device, training works there without a connection.
+- **Health:** your weight over a month, three months, a year or all of it, how fast it changes, and how far
+  your goal is. With a body composition scale, also body fat, muscle, water and more. Weights are typed in, or
+  imported from Zepp Life's own data export (the CSV file in its `BODY` folder); importing again adds only new ones.
+- **Offline:** once you have opened the app signed in on a device, FitSpot works there without a connection.
   Changes wait on the device and go to your spreadsheet the next time you are online and signed in. If the
   same thing was changed in two places, the one sent last stays. Signing out removes the copy from the
   device, except an unfinished workout and changes not sent yet.

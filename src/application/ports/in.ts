@@ -1,4 +1,5 @@
 // Driving ports: use cases offered to the outside world (UI, tests, ...).
+import type { HealthProfile, WeighIn } from '../../domain/health';
 import type { ActiveWorkout, Frequency, Routine, TrainingSession } from '../../domain/training';
 import type { Split } from '../../domain/trainingTemplates';
 import type { Account, AccountInput } from '../../domain/account';
@@ -310,9 +311,33 @@ export interface TrainingUseCases {
   /** Saves it as done, in place of what was saved for that day. */
   finish(): Promise<void>;
   discard(): void;
+}
 
-  /** Changes on this device that are not in the spreadsheet yet. */
-  waiting(): number;
-  /** Sends them; what cannot be sent now stays waiting. */
-  sync(): Promise<void>;
+export interface WeighInInput {
+  /** Set to change an existing one. */
+  readonly id?: string;
+  readonly time: string;
+  readonly kg: number;
+  readonly fatPct?: number;
+}
+
+export interface WeighInPreview {
+  readonly fresh: readonly WeighIn[];
+  /** Already here, from an earlier import. */
+  readonly known: number;
+  /** Rows that are not a person's weight. */
+  readonly skipped: number;
+}
+
+/** FitSpot's health: weigh-ins, and the height and goal they are compared with. */
+export interface HealthUseCases {
+  /** Newest first. */
+  weighIns(): Promise<WeighIn[]>;
+  save(input: WeighInInput): Promise<void>;
+  remove(id: string): Promise<void>;
+  /** Reads Zepp Life's export without saving anything. */
+  preview(file: string): Promise<WeighInPreview>;
+  import(weighIns: readonly WeighIn[]): Promise<void>;
+  profile(): Promise<HealthProfile>;
+  saveProfile(profile: Omit<HealthProfile, 'id'>): Promise<void>;
 }

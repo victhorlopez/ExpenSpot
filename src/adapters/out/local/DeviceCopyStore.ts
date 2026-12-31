@@ -46,7 +46,8 @@ export class DeviceCopyStore<T extends { readonly id: string }> implements Recor
     if (!this.remote) return this.copy().records;
     const remote = await this.remote.list();
     const { records, waiting } = this.copy();
-    const merged = [...remote.filter((r) => !waiting.includes(r.id)), ...records.filter((r) => waiting.includes(r.id))];
+    const isWaiting = new Set(waiting);
+    const merged = [...remote.filter((r) => !isWaiting.has(r.id)), ...records.filter((r) => isWaiting.has(r.id))];
     this.write({ records: merged, waiting });
     return merged;
   }
@@ -75,31 +76,35 @@ export class DeviceCopyStore<T extends { readonly id: string }> implements Recor
   private async change(ids: readonly string[], records: readonly T[]): Promise<void> {
     if (this.remote) await this.list(); // so the copy is complete
     const copy = this.copy();
+    const changed = new Set(ids);
     this.write({
-      records: [...copy.records.filter((r) => !ids.includes(r.id)), ...records],
+      records: [...copy.records.filter((r) => !changed.has(r.id)), ...records],
       waiting: [...new Set([...copy.waiting, ...ids])],
     });
     await this.syncing;
     await this.sync();
   }
 
+  /** All in one go: an import can be thousands of records. */
   private async send(): Promise<void> {
     if (!this.remote) return;
-    for (const id of this.copy().waiting) {
-      const sent = this.find(id);
-      try {
-        await (sent ? this.remote.save(sent) : this.remote.remove(id));
-      } catch {
-        return; // no connection or sign-in: it stays waiting, and the page says so
-      }
-      const copy = this.copy();
-      // Changed again meanwhile: that change still has to be sent.
-      if (JSON.stringify(this.find(id)) === JSON.stringify(sent)) this.write({ ...copy, waiting: copy.waiting.filter((w) => w !== id) });
+    await this.list();
+    const { records, waiting } = this.copy();
+    if (!waiting.length) return;
+    const sent = new Map(records.map((r) => [r.id, JSON.stringify(r)]));
+    const isWaiting = new Set(waiting);
+    const saved = records.filter((r) => isWaiting.has(r.id));
+    const removed = waiting.filter((id) => !sent.has(id));
+    try {
+      if (saved.length) await this.remote.saveMany(saved);
+      if (removed.length) await this.remote.removeMany(removed);
+    } catch {
+      return; // no connection or sign-in: they stay waiting, and the page says so
     }
-  }
-
-  private find(id: string): T | undefined {
-    return this.copy().records.find((r) => r.id === id);
+    // Those changed again meanwhile still have to be sent.
+    const now = this.copy();
+    const current = new Map(now.records.map((r) => [r.id, JSON.stringify(r)]));
+    this.write({ ...now, waiting: now.waiting.filter((id) => !isWaiting.has(id) || current.get(id) !== sent.get(id)) });
   }
 
   private copy(): Copy<T> {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clearPendingScansOnDevice } from '../adapters/out/local/IndexedDbPendingScanStore';
 import { GoogleAuth, type GoogleSession, type GoogleUser } from '../adapters/out/google/GoogleAuth';
-import { forgetTrainingOnDevice, openGoogleStores, type GoogleData } from './container';
+import { forgetFitOnDevice, openGoogleStores, type GoogleData } from './container';
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const comdirectScriptId = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
@@ -80,7 +80,7 @@ export const useGoogleAccount = (): GoogleAccount => {
   }, []);
 
   const signOut = useCallback(() => {
-    if (session) forgetTrainingOnDevice(session.user.email);
+    if (session) forgetFitOnDevice(session.user.email);
     auth?.signOut(session);
     // Waiting ticket photos belong to the signed-in person; don't leave them behind.
     void clearPendingScansOnDevice().catch(() => undefined);

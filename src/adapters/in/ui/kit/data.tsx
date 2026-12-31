@@ -64,8 +64,8 @@ export const StatTile = ({
 }: {
   label: string;
   value: string;
-  /** Difference with an earlier value; `good` decides the colour, as more is not always better. */
-  change?: { direction: 'up' | 'down'; good: boolean; text: string };
+  /** Difference with an earlier value; `good` decides the colour, as more is not always better. Leave it out when neither. */
+  change?: { direction: 'up' | 'down'; good?: boolean; text: string };
   note?: ReactNode;
 }) => (
   <Card>
@@ -75,7 +75,7 @@ export const StatTile = ({
       {(change || note) && (
         <div className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] text-muted-foreground">
           {change && (
-            <span className={cn('inline-flex items-center gap-0.5 font-semibold', change.good ? 'text-good' : 'text-danger')}>
+            <span className={cn('inline-flex items-center gap-0.5 font-semibold', change.good !== undefined && (change.good ? 'text-good' : 'text-danger'))}>
               <Icon name={change.direction} />
               {change.text}
             </span>

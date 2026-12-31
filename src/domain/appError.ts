@@ -88,6 +88,10 @@ export const ERROR_TEXT = {
 
   routineEmpty: 'Add at least one workout',
   workoutNameRequired: 'Every workout needs a name',
+  weightInvalid: 'Enter a weight between 20 and 300 kg',
+  bodyFatInvalid: 'Enter a body fat between 0 and 80%',
+  heightInvalid: 'Enter a height between 80 and 250 cm',
+  weighInFile: 'This is not a weight file from Zepp Life. In its export, choose the CSV file in the BODY folder.',
 
   sessionExpired: 'Your Google session expired. Sign in again to keep saving.',
   googleSignInLoad: 'Could not load Google sign-in. Check your connection or ad blocker.',

@@ -8,9 +8,12 @@ import {
   CartesianGrid,
   Cell,
   Legend,
+  Line,
+  LineChart as ReLineChart,
   Pie,
   PieChart,
   Rectangle,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -88,6 +91,58 @@ export const AreaChart = ({
     </Frame>
   );
 };
+
+/** A measure over time, spaced by when it was taken. The axis does not start at zero, so that small changes show. */
+export const TimeLineChart = ({
+  data,
+  name,
+  format,
+  formatAxis = format,
+  formatTime,
+  target,
+}: {
+  /** `time` in milliseconds, oldest first. */
+  data: readonly { time: number; value: number }[];
+  name: string;
+  format: Format;
+  formatAxis?: Format;
+  formatTime: Format;
+  /** Drawn as a dashed line across. */
+  target?: { value: number; label: string };
+}) => (
+  <Frame>
+    <ReLineChart data={[...data]} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
+      <CartesianGrid {...GRID} />
+      <XAxis {...X_AXIS} dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={formatTime} minTickGap={32} />
+      <YAxis
+        {...Y_AXIS}
+        tickFormatter={formatAxis}
+        domain={[(min: number) => Math.floor(Math.min(min, target?.value ?? min) - 0.5), (max: number) => Math.ceil(Math.max(max, target?.value ?? max) + 0.5)]}
+        allowDecimals={false}
+      />
+      <Tooltip {...TOOLTIP} cursor={{ stroke: 'var(--ui-border-strong)' }} labelFormatter={(time) => formatTime(Number(time))} formatter={(v) => format(Number(v))} />
+      {target && (
+        <ReferenceLine
+          y={target.value}
+          stroke="var(--ui-text-muted)"
+          strokeDasharray="6 4"
+          label={{ value: target.label, position: 'insideBottomRight', fill: 'var(--ui-text-muted)', fontSize: 12 }}
+        />
+      )}
+      <Line
+        type="linear"
+        dataKey="value"
+        name={name}
+        stroke="var(--ui-accent)"
+        strokeWidth={2}
+        // Few enough to tell apart; a single one would not show as a line at all.
+        dot={data.length <= 31 ? { r: 4, fill: 'var(--ui-accent)', stroke: 'var(--ui-surface)', strokeWidth: 2 } : false}
+        activeDot={{ r: 5 }}
+        isAnimationActive={false}
+      />
+    </ReLineChart>
+  </Frame>
+);
 
 export interface ChartSeries {
   id: string;

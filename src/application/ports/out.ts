@@ -10,6 +10,7 @@ import type { CategoryRule } from '../../domain/categoryRules';
 import type { Expense } from '../../domain/expense';
 import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptCorrection, ReceiptLineRecord } from '../../domain/receipt';
+import type { HealthProfile, WeighIn } from '../../domain/health';
 import type { ActiveWorkout, Routine, TrainingSession } from '../../domain/training';
 
 /** A flat collection of records with a string id: one sheet tab, one localStorage key. */
@@ -41,6 +42,14 @@ export type CategoryAlertRepository = RecordStore<CategoryAlert>;
 export type RoutineRepository = RecordStore<Routine>;
 export type TrainingLogRepository = RecordStore<TrainingSession>;
 
+export type WeighInRepository = RecordStore<WeighIn>;
+export type HealthProfileRepository = RecordStore<HealthProfile>;
+
+/** Reads weigh-ins from the text of a file another app exported. */
+export interface WeighInFileReader {
+  read(file: string): { weighIns: WeighIn[]; /** Rows without a usable weight. */ skipped: number };
+}
+
 /** The workout being done, on this device only. */
 export interface ActiveWorkoutStore {
   get(): ActiveWorkout | undefined;
@@ -50,7 +59,9 @@ export interface ActiveWorkoutStore {
 
 /** A store that can be used offline: changes wait on the device until they can be sent. */
 export interface SyncedStore {
+  /** Changes on this device that were not sent yet. */
   waiting(): number;
+  /** Sends them and brings the copy up to date; what cannot be sent now stays waiting. */
   sync(): Promise<void>;
 }
 

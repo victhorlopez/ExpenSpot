@@ -1,7 +1,7 @@
 import { cleanRoutine, plannedDay, startWorkout, type ActiveWorkout, type Routine, type TrainingSession, type Workout } from '../../domain/training';
 import { templateWorkouts } from '../../domain/trainingTemplates';
 import type { NewRoutineInput, TrainingUseCases } from '../ports/in';
-import type { ActiveWorkoutStore, RoutineRepository, SyncedStore, TrainingLogRepository } from '../ports/out';
+import type { ActiveWorkoutStore, RoutineRepository, TrainingLogRepository } from '../ports/out';
 
 /** There is one routine, so it needs no other id. */
 const ROUTINE_ID = 'routine';
@@ -11,7 +11,7 @@ const list = <T>(raw: readonly T[] | string | undefined): readonly T[] =>
   typeof raw === 'string' ? (JSON.parse(raw) as T[]) : (raw ?? []);
 
 export class TrainingService implements TrainingUseCases {
-  constructor(private readonly d: { routines: RoutineRepository; log: TrainingLogRepository; active: ActiveWorkoutStore; synced?: readonly SyncedStore[] }) {}
+  constructor(private readonly d: { routines: RoutineRepository; log: TrainingLogRepository; active: ActiveWorkoutStore }) {}
 
   async routine(): Promise<Routine | undefined> {
     const saved = (await this.d.routines.list()).find((r) => r.id === ROUTINE_ID);
@@ -78,14 +78,6 @@ export class TrainingService implements TrainingUseCases {
 
   discard(): void {
     this.d.active.set(undefined);
-  }
-
-  waiting(): number {
-    return (this.d.synced ?? []).reduce((n, s) => n + s.waiting(), 0);
-  }
-
-  async sync(): Promise<void> {
-    for (const s of this.d.synced ?? []) await s.sync();
   }
 
   /** The workout done that day, as it is in the routine now, or else the one planned. */

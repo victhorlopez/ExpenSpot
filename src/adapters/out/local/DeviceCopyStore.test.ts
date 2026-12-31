@@ -14,13 +14,13 @@ class Sheet extends InMemoryRecordStore<Rec> {
     if (!this.online) throw new TypeError('Failed to fetch');
     this.sent.push(what);
   }
-  override async save(r: Rec) {
-    this.check(`save ${r.id}=${r.v}`);
-    await super.save(r);
+  override async saveMany(rs: Rec[]) {
+    this.check(`save ${rs.map((r) => `${r.id}=${r.v}`)}`);
+    await super.saveMany(rs);
   }
-  override async remove(id: string) {
-    this.check(`remove ${id}`);
-    await super.remove(id);
+  override async removeMany(ids: readonly string[]) {
+    this.check(`remove ${ids}`);
+    await super.removeMany(ids);
   }
 }
 const byId = (rs: Rec[]) => [...rs].sort((a, b) => a.id.localeCompare(b.id));
@@ -34,6 +34,12 @@ describe('DeviceCopyStore', () => {
     expect(sheet.sent).toEqual(['save b=2', 'remove a']);
     expect(store.waiting()).toBe(0);
     expect(await store.list()).toEqual([{ id: 'b', v: 2 }]);
+  });
+
+  it('sends an import in one request', async () => {
+    const sheet = new Sheet();
+    await new DeviceCopyStore('k', sheet, device()).saveMany([{ id: 'a', v: 1 }, { id: 'b', v: 2 }]);
+    expect(sheet.sent).toEqual(['save a=1,b=2']);
   });
 
   it('keeps changes made without a connection and sends them later', async () => {
