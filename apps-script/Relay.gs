@@ -74,12 +74,17 @@ function withStoredClient(body) {
  * Reads a ticket photo with Gemini. The API key is kept in this script's
  * Script Properties (GEMINI_API_KEY), so it never reaches the browser.
  * Only generateContent on Gemini models is forwarded; nothing is stored.
+ *
+ * Optional: a model name in the Script Property GEMINI_MODEL is used instead of the
+ * ones the app asks for, e.g. when Google retires them.
  */
-var GEMINI_MODEL = /^gemini-[a-z0-9.\-]+$/;
+var GEMINI_MODEL_NAME = /^gemini-[a-z0-9.\-]+$/;
 
 function gemini(model, request) {
-  if (typeof model !== 'string' || !GEMINI_MODEL.test(model)) throw new Error('Model not allowed: ' + model);
-  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  var props = PropertiesService.getScriptProperties();
+  model = (props.getProperty('GEMINI_MODEL') || '').trim() || model;
+  if (typeof model !== 'string' || !GEMINI_MODEL_NAME.test(model)) throw new Error('Model not allowed: ' + model);
+  var key = props.getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY is not set in the relay script properties.');
   var res = UrlFetchApp.fetch(
     'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',

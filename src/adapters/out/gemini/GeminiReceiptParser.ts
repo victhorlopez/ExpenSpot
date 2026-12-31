@@ -16,7 +16,10 @@ export interface GeminiResponse {
 /** Sends one generateContent request for a model and returns the raw HTTP answer. */
 export type GeminiTransport = (model: string, request: unknown) => Promise<GeminiResponse>;
 
-/** Tried in order: fast and free first, then the stronger model when the first is busy. */
+/**
+ * Tried in order: fast and free first, then the stronger model when the first is busy or retired.
+ * The relay uses its Script Property GEMINI_MODEL instead, if that is set.
+ */
 export const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
@@ -139,8 +142,10 @@ export class GeminiReceiptParser implements ReceiptParser {
     const small = await this.shrink(image);
     const request = buildGeminiRequest(await toBase64(small), small.type || 'image/jpeg', categories);
 
-    let lastProblem = new ReceiptParserUnavailableError('geminiSilent');
-    // Each model gets two tries; only temporary failures move on to the next attempt.
+    // A temporary problem is reported over a retired model, so that the photo is kept to retry.
+    let temporary: ReceiptParserUnavailableError | undefined;
+    let retired: AppError | undefined;
+    // Each model gets two tries; only temporary failures and retired models move on.
     for (const model of this.models) {
       for (let attempt = 0; attempt < 2; attempt++) {
         let res: GeminiResponse;
@@ -149,19 +154,24 @@ export class GeminiReceiptParser implements ReceiptParser {
         } catch (e) {
           // fetch() rejects with a TypeError when the network is down; anything else is real.
           if (!(e instanceof TypeError)) throw e;
-          lastProblem = new ReceiptParserUnavailableError('geminiUnreachable');
+          temporary = new ReceiptParserUnavailableError('geminiUnreachable');
           continue;
         }
         if (res.status === 200) return fromGeminiJson(extractText(res.body));
         const message = errorMessage(res.body) ?? `HTTP ${res.status}`;
+        if (res.status === 404) {
+          // Google no longer has this model: asking again will not help, but the next one may work.
+          retired = new AppError('geminiRefused', { reason: message });
+          break;
+        }
         if (!RETRYABLE.has(res.status)) throw new AppError('geminiRefused', { reason: message });
-        lastProblem =
+        temporary =
           res.status === 429
             ? new ReceiptParserUnavailableError('geminiQuota')
             : new ReceiptParserUnavailableError('external', { reason: message });
       }
     }
-    throw lastProblem;
+    throw temporary ?? retired ?? new ReceiptParserUnavailableError('geminiSilent');
   }
 }
 

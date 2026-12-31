@@ -82,6 +82,24 @@ describe('GeminiReceiptParser', () => {
     expect(calls).toHaveLength(4);
   });
 
+  it('goes straight to the next model when Google has retired one', async () => {
+    const { result, calls } = await run([failure(404), answer(lidl)]);
+    expect((await result).lines).toHaveLength(5);
+    expect(calls).toEqual(['lite', 'full']);
+  });
+
+  it('says so when every model is retired, without offering to retry', async () => {
+    const { result, calls } = await run([failure(404), failure(404)]);
+    await expect(result).rejects.toThrow('Gemini refused the request: fail 404');
+    await expect(result).rejects.not.toBeInstanceOf(ReceiptParserUnavailableError);
+    expect(calls).toEqual(['lite', 'full']);
+  });
+
+  it('keeps the photo when one model is busy and the other retired', async () => {
+    const { result } = await run([failure(503), failure(503), failure(404)]);
+    await expect(result).rejects.toBeInstanceOf(ReceiptParserUnavailableError);
+  });
+
   it('does not retry a request Gemini refuses', async () => {
     const { result, calls } = await run([failure(400)]);
     await expect(result).rejects.toThrow('Gemini refused the request: fail 400');
