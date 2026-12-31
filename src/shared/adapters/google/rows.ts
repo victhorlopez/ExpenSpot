@@ -34,19 +34,23 @@ export const toRows = (records: readonly object[], knownHeaders: readonly string
   return [headers, ...flats.map((f) => headers.map((h) => f[h] ?? ''))];
 };
 
-/** Inverse of toRows. Empty cells are left out, so optional fields stay undefined. */
-export const fromRows = <T>(rows: readonly (readonly Cell[])[]): { headers: string[]; records: T[] } => {
-  const [headerRow = [], ...body] = rows;
-  const headers = headerRow.map(String);
-  const records = body
-    .filter((row) => row.some((c) => c !== ''))
-    .map((row) => {
-      const flat: Flat = {};
-      headers.forEach((h, i) => {
-        const c = row[i];
-        if (h && c !== undefined && c !== '') flat[h] = c;
-      });
-      return unflatten(flat) as T;
+/** Every row that is not blank, not checked yet, with its row number in the sheet. Empty cells are left out. */
+export const readRows = (rows: readonly (readonly Cell[])[]): { headers: string[]; rows: { row: number; cells: readonly Cell[]; raw: Record<string, unknown> }[] } => {
+  const headers = (rows[0] ?? []).map(String);
+  const read = rows.flatMap((cells, i) => {
+    if (i === 0 || !cells.some((c) => c !== '')) return [];
+    const flat: Flat = {};
+    headers.forEach((h, j) => {
+      const c = cells[j];
+      if (h && c !== undefined && c !== '') flat[h] = c;
     });
-  return { headers, records };
+    return [{ row: i + 1, cells, raw: unflatten(flat) }];
+  });
+  return { headers, rows: read };
+};
+
+/** Inverse of toRows, without a check. Optional fields stay undefined. */
+export const fromRows = <T>(rows: readonly (readonly Cell[])[]): { headers: string[]; records: T[] } => {
+  const read = readRows(rows);
+  return { headers: read.headers, records: read.rows.map((r) => r.raw as T) };
 };

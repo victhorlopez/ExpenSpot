@@ -2,6 +2,7 @@ import { InMemoryRecordStore } from '../../shared/adapters/memory/InMemoryRecord
 import type { OpenStore } from '../../shared/bootstrap/stores';
 import type { FoodRepository, HealthProfileRepository, RoutineRepository, TrainingLogRepository, WeighInRepository } from '../application/ports/out';
 import { demoData } from './demoData';
+import { FOOD, HEALTH_PROFILE, ROUTINE, TRAINING_SESSION, WEIGH_IN } from './schemas';
 
 export interface FitStores {
   routines: RoutineRepository;
@@ -13,11 +14,11 @@ export interface FitStores {
 
 /** People's data is saved under these names: never rename them. */
 export const FIT_PLACES = {
-  routines: { tab: 'TrainingRoutine', local: 'training-routine' },
-  trainingLog: { tab: 'TrainingLog', local: 'training-log' },
-  weighIns: { tab: 'Weights', local: 'weights' },
-  healthProfile: { tab: 'HealthProfile', local: 'health-profile' },
-  foods: { tab: 'Foods', local: 'foods' },
+  routines: { tab: 'TrainingRoutine', local: 'training-routine', schema: ROUTINE },
+  trainingLog: { tab: 'TrainingLog', local: 'training-log', schema: TRAINING_SESSION },
+  weighIns: { tab: 'Weights', local: 'weights', schema: WEIGH_IN },
+  healthProfile: { tab: 'HealthProfile', local: 'health-profile', schema: HEALTH_PROFILE },
+  foods: { tab: 'Foods', local: 'foods', schema: FOOD },
 } as const;
 
 export const openFitStores = (open: OpenStore): FitStores => ({

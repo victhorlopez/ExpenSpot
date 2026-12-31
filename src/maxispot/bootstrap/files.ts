@@ -5,16 +5,22 @@ import { FIT_PLACES, openFitStores, type FitStores } from '../../fitspot/bootstr
 import type { GoogleSession } from '../../shared/adapters/google/GoogleAuth';
 import type { Cell } from '../../shared/adapters/google/rows';
 import { SheetsClient, type SheetFile } from '../../shared/adapters/google/SheetsClient';
-import { SheetsRecordStore } from '../../shared/adapters/google/SheetsRecordStore';
+import { SheetsRecordStore, type RowProblem, type TabWriter } from '../../shared/adapters/google/SheetsRecordStore';
 import { LocalStorageRecordStore } from '../../shared/adapters/local/LocalStorageRecordStore';
 import type { RecordStore } from '../../shared/application/ports';
-import { tabsOf, type OpenStore, type StorePlace } from '../../shared/bootstrap/stores';
+import { tabsOf, type CheckedPlace, type OpenStore, type StorePlace } from '../../shared/bootstrap/stores';
 import { SharedError } from '../../shared/domain/appError';
+import { anything, id, type Schema } from '../../shared/domain/schema';
 import type { Setting } from '../domain/settings';
 
-/** What opening an app's file with Google provides: its stores, plus the token for the relay. */
-export interface OpenFile<S> {
+export interface CheckedStores<S> {
   stores: S;
+  /** The rows that cannot be used now. */
+  problems: () => RowProblem[];
+}
+
+/** What opening an app's file with Google provides: its stores, plus the token for the relay. */
+export interface OpenFile<S> extends CheckedStores<S> {
   sheetUrl: string;
   accessToken: string;
   email: string;
@@ -22,6 +28,8 @@ export interface OpenFile<S> {
 
 /** Data saved in this browser without signing in is under this name. */
 export const LOCAL_PROFILE = 'personal';
+
+const SETTING: Schema<Setting> = { id: id(), value: anything() };
 
 const PROFILE_TAB = 'Profile';
 const SETTINGS_TAB = 'Settings';
@@ -49,35 +57,40 @@ const FINANCE_SETTLED = { from: 'ExpenSpot', to: FINANCE_FILE.title, done: { key
 /** On FitSpot's file once everything from before is in it. */
 const FIT_READY = { key: 'ready', value: 'yes' };
 
-export const localStore: OpenStore = <T extends { readonly id: string }>({ local }: StorePlace) =>
+export const localStore = <T extends { readonly id: string }>({ local }: StorePlace) =>
   new LocalStorageRecordStore<T>(`expenspot:${LOCAL_PROFILE}:${local}`);
 
 const isEmpty = (data: Record<string, Cell[][]>) => Object.values(data).every((rows) => rows.length <= 1);
+
+/** An app's stores on the tabs of a spreadsheet, each row checked. */
+export const storesOn = <S>(sheets: TabWriter, data: Record<string, Cell[][]>, open: (openStore: OpenStore) => S) => {
+  const byTab = new Map<string, Pick<SheetsRecordStore<never>, 'saveMany' | 'problems'>>();
+  const stores = open(<T extends { readonly id: string }>({ tab, schema }: CheckedPlace<T>) => {
+    const store = new SheetsRecordStore<T>(sheets, tab, data[tab] ?? [], schema);
+    byTab.set(tab, store);
+    return store;
+  });
+  return { stores, byTab, problems: () => [...byTab.values()].flatMap((s) => s.problems()) };
+};
 
 /** Reads an app's tabs. The first time, anything saved in this browser before signing in is copied up. */
 const openStores = async <S>(
   sheets: SheetsClient,
   places: Record<string, StorePlace>,
   open: (openStore: OpenStore) => S,
-): Promise<S> => {
+): Promise<CheckedStores<S>> => {
   const data = await sheets.readTabs(tabsOf(places));
-  // Kept by tab, so the copy below writes through the same stores the app uses.
-  const opened = new Map<string, RecordStore<{ readonly id: string }>>();
-  const stores = open(<T extends { readonly id: string }>({ tab }: StorePlace) => {
-    const store = new SheetsRecordStore<T>(sheets, tab, data[tab]);
-    opened.set(tab, store as unknown as RecordStore<{ readonly id: string }>);
-    return store;
-  });
+  const { stores, byTab, problems } = storesOn(sheets, data, open);
   if (isEmpty(data))
     for (const place of Object.values(places)) {
       const records = await localStore(place).list();
-      if (records.length) await opened.get(place.tab)!.saveMany(records);
+      if (records.length) await byTab.get(place.tab)!.saveMany(records as never[]);
     }
-  return stores;
+  return { stores, problems };
 };
 
-const opened = <S>(session: GoogleSession, sheets: SheetsClient, stores: S): OpenFile<S> => ({
-  stores,
+const opened = <S>(session: GoogleSession, sheets: SheetsClient, checked: CheckedStores<S>): OpenFile<S> => ({
+  ...checked,
   sheetUrl: sheets.url,
   accessToken: session.accessToken,
   email: session.user.email,
@@ -85,19 +98,19 @@ const opened = <S>(session: GoogleSession, sheets: SheetsClient, stores: S): Ope
 
 export const openFinanceFile = async (session: GoogleSession): Promise<OpenFile<ExpenseStores>> => {
   const sheets = await SheetsClient.open(session.accessToken, session.user.email, FINANCE_FILE);
-  const stores = await openStores(sheets, EXPENSE_PLACES, openExpenseStores);
+  const checked = await openStores(sheets, EXPENSE_PLACES, openExpenseStores);
   // Only its name and folder: when it fails, the next sign-in tries again.
   void sheets.adopt(FINANCE_SETTLED).catch(() => undefined);
-  return opened(session, sheets, stores);
+  return opened(session, sheets, checked);
 };
 
 export const openFitFile = async (session: GoogleSession): Promise<OpenFile<FitStores>> => {
   const sheets = await SheetsClient.open(session.accessToken, session.user.email, FIT_FILE);
   const ready = (await sheets.tagOf(FIT_READY.key)) === FIT_READY.value;
   if (!ready) await bringFitTabs(session, sheets);
-  const stores = await openStores(sheets, FIT_PLACES, openFitStores);
+  const checked = await openStores(sheets, FIT_PLACES, openFitStores);
   if (!ready) await sheets.setTag(FIT_READY);
-  return opened(session, sheets, stores);
+  return opened(session, sheets, checked);
 };
 
 /**
@@ -131,7 +144,8 @@ export const openSettingsFile = async (session: GoogleSession): Promise<OpenFile
   const data = await sheets.readTabs(SETTINGS_FILE.tabs);
   const profile = data[PROFILE_TAB].length ? data[PROFILE_TAB] : await firstProfile(session);
   await sheets.writeTab(PROFILE_TAB, profileRows(session, profile));
-  return opened(session, sheets, new SheetsRecordStore<Setting>(sheets, SETTINGS_TAB, data[SETTINGS_TAB]));
+  const stores = new SheetsRecordStore<Setting>(sheets, SETTINGS_TAB, data[SETTINGS_TAB], SETTING);
+  return opened(session, sheets, { stores, problems: () => stores.problems() });
 };
 
 /** The Profile tab was in the first file too. */

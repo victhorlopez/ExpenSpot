@@ -1,17 +1,20 @@
 import { Button, Card, Checkbox, Select, SuitePage, Text } from '@kit';
 import { useNavigate } from 'react-router';
+import type { RowProblem } from '../../shared/adapters/google/SheetsRecordStore';
 import { LANGUAGES, type Language } from '../../shared/ui/i18n/i18n';
 import { useI18n } from '../../shared/ui/i18n/useI18n';
 import type { Settings } from '../bootstrap/useSettings';
 import { APPS, HOME_PATH } from '../domain/apps';
+import { RowProblems } from './RowProblems';
 
 /** The language and which apps are on, for every app and device. */
-export const SettingsPage = ({ settings, sheetUrl, failed, onRetry }: { settings: Settings; sheetUrl?: string; failed: boolean; onRetry: () => void }) => {
+export const SettingsPage = ({ settings, problems, sheetUrl, failed, onRetry }: { settings: Settings; problems: readonly RowProblem[]; sheetUrl?: string; failed: boolean; onRetry: () => void }) => {
   const { t, language } = useI18n();
   const navigate = useNavigate();
   const on = settings.apps ?? APPS;
   return (
     <SuitePage title={t.shell.settings} back={{ label: t.shell.back, onClick: () => navigate(HOME_PATH) }}>
+      <RowProblems problems={problems} />
       <Card title={t.shell.apps}>
         {APPS.map((app) => {
           const isOn = on.includes(app);

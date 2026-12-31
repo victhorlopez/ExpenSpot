@@ -40,6 +40,23 @@ export const es: SharedMessages = {
     demoTitle: 'Estás viendo datos de ejemplo.',
     demoText: 'Inicia sesión con Google para usar tus propios datos.',
   },
+  rows: {
+    title: (count) => (count === 1 ? 'No se ha podido leer 1 fila de tu hoja.' : `${count} filas de tu hoja no se han podido leer.`),
+    text: (count) => (count === 1 ? 'Aquí no se tiene en cuenta, y en la hoja se queda como está.' : 'Aquí no se tienen en cuenta, y en la hoja se quedan como están.'),
+    show: 'Mostrar detalles',
+    hide: 'Ocultar detalles',
+    where: (tab, row) => `${tab}, fila ${row}:`,
+    why: {
+      missing: (column) => `${column} está vacío`,
+      number: (column) => `${column} no es un número`,
+      date: (column) => `${column} no es una fecha`,
+      option: (column) => `${column} tiene un valor que la aplicación no conoce`,
+      list: (column) => `${column} no es una lista válida`,
+      repeatedId: (column) => `una fila posterior tiene el mismo ${column}`,
+    },
+    more: (count) => `Y ${count} más.`,
+    fix: 'Corrígelo en la hoja y vuelve a cargar esta página.',
+  },
   errors: {
     dateInvalid: 'Fecha no válida: {date}',
     sessionExpired: 'Tu sesión de Google ha caducado. Vuelve a iniciar sesión para seguir guardando.',

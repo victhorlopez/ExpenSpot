@@ -18,6 +18,7 @@
 .form-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
 .form-grid.roomy { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
 .modal-form { display: grid; gap: 0.75rem; }
+.row-problems { display: grid; gap: 0.25rem; flex-basis: 100%; }
 
 /* minmax(0, …): a long email is cut short instead of widening the sidebar. */
 .account { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }

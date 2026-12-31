@@ -40,6 +40,23 @@ export const ca: SharedMessages = {
     demoTitle: 'Estàs veient dades d’exemple.',
     demoText: 'Inicia la sessió amb Google per fer servir les teves dades.',
   },
+  rows: {
+    title: (count) => (count === 1 ? 'No s’ha pogut llegir 1 fila del teu full.' : `${count} files del teu full no s’han pogut llegir.`),
+    text: (count) => (count === 1 ? 'Aquí no es té en compte, i al full queda tal com està.' : 'Aquí no es tenen en compte, i al full queden tal com estan.'),
+    show: 'Mostra els detalls',
+    hide: 'Amaga els detalls',
+    where: (tab, row) => `${tab}, fila ${row}:`,
+    why: {
+      missing: (column) => `${column} és buit`,
+      number: (column) => `${column} no és un número`,
+      date: (column) => `${column} no és una data`,
+      option: (column) => `${column} té un valor que l’aplicació no coneix`,
+      list: (column) => `${column} no és una llista vàlida`,
+      repeatedId: (column) => `una fila posterior té el mateix ${column}`,
+    },
+    more: (count) => `I ${count} més.`,
+    fix: 'Corregeix-ho al full i torna a carregar aquesta pàgina.',
+  },
   errors: {
     dateInvalid: 'Data no vàlida: {date}',
     sessionExpired: 'La teva sessió de Google ha caducat. Torna a iniciar la sessió per continuar desant.',

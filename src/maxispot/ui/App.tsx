@@ -18,6 +18,7 @@ import { useGoogleAccount, type GoogleAccount } from '../bootstrap/useGoogleAcco
 import { useSettings, type Settings } from '../bootstrap/useSettings';
 import { appOf, HOME_PATH, SETTINGS_PATH, type SpotApp } from '../domain/apps';
 import { AccountButton } from './AccountButton';
+import { RowProblems } from './RowProblems';
 import { SettingsPage } from './SettingsPage';
 
 const openSettings = oncePerSession(openSettingsFile);
@@ -116,6 +117,7 @@ const ExpensePages = ({ frame, current, app }: AppPagesProps<ExpenseServices>) =
       <BankSyncProvider key={app.dataKey}>
         <Shell frame={frame} current={current} nav={<ExpenseNav />} actions={<ExpenseActions />} sheetUrl={app.sheetUrl}>
           <AppBanner account={frame.account} app={app} demoText={finishApproval} />
+          <RowProblems problems={app.problems()} sheetUrl={app.sheetUrl} />
           <Routes>{expenseRoutes}{toHome}</Routes>
         </Shell>
       </BankSyncProvider>
@@ -128,6 +130,7 @@ const FitPages = ({ frame, current, app }: AppPagesProps<unknown>) => {
   return (
     <Shell key={app.dataKey} frame={frame} current={current} nav={<FitNav />} sheetUrl={app.sheetUrl}>
       <AppBanner account={frame.account} app={app} own={offline} />
+      <RowProblems problems={app.problems()} sheetUrl={app.sheetUrl} />
       <Routes>{fitRoutes}{toHome}</Routes>
     </Shell>
   );
@@ -159,7 +162,7 @@ export const App = ({ sampleData, sheetFile }: { sampleData: boolean; sheetFile?
   const frame: Frame = { account, settings, apps };
   const page = () => {
     if (pathname === SETTINGS_PATH)
-      return <SettingsPage settings={settings} sheetUrl={settingsFile.file?.sheetUrl} failed={!!settingsFile.error} onRetry={settingsFile.retry} />;
+      return <SettingsPage settings={settings} problems={settingsFile.file?.problems() ?? []} sheetUrl={settingsFile.file?.sheetUrl} failed={!!settingsFile.error} onRetry={settingsFile.retry} />;
     if (pathname === HOME_PATH)
       return (
         <AppLauncher

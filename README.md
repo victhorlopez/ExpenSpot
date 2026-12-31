@@ -80,6 +80,15 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
   in on your bank's page, and your transactions pass through that provider.
 - **Ticket photos:** sent to Google Gemini, only after you agree. They are not kept once read.
 
+### Editing the spreadsheets
+
+Each tab is a table with the names of its columns in the first row. You can correct data by hand; reload the
+app afterwards, as it reads a file only when it opens it.
+
+- A new row needs an `id` of its own. Money is in cents: `-1250` is −12.50.
+- The app checks every row against a schema: the right columns, numbers, dates and known values. It leaves out
+  the rows it cannot use, says which they are and why, and never changes or deletes them.
+
 ## Try it
 
 With [Node.js](https://nodejs.org) 22 or later:
@@ -141,7 +150,7 @@ count towards your Cloud project's limits, which are free and enough for a few p
 
 The first sign-in creates a `MaxiSpot` folder in your Drive with `MaxiSpot - Settings`. `MaxiSpot - Finance`
 and `MaxiSpot - Fit` are added the first time you open each app. You can rename or move them, as the app finds
-them by a hidden mark, but do not rename their tabs or columns. Google sign-ins last about an hour; after that
+them by a hidden mark, but do not rename their tabs or columns (see [Editing the spreadsheets](#editing-the-spreadsheets)). Google sign-ins last about an hour; after that
 the app asks you to reconnect.
 
 **If you used it when there was one `ExpenSpot` spreadsheet:** that file becomes `MaxiSpot - Finance` the next time
@@ -466,6 +475,8 @@ bootstrap/           Composition root: wires adapters to ports; stores.ts names 
 
 Rules: `domain` imports only the base error in `shared/domain`; `application` imports only
 `domain` and ports; adapters implement ports; only `bootstrap` knows concrete adapters.
+What a row of each tab must look like is in each app's `bootstrap/schemas.ts`. The compiler compares it with the
+record it is for, so a property added to one and not to the other is an error.
 `maxispot/bootstrap/files.ts` knows every spreadsheet, and `useApps.ts` opens an app's own when it is needed.
 A new app gets its own file there and an entry in `maxispot/domain/apps.ts`; it is on until someone turns it off.
 

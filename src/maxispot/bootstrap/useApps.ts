@@ -4,10 +4,9 @@ import { createExpenseServices, type ExpenseServices } from '../../financespot/b
 import { demoExpenseStores, openExpenseStores, type ExpenseStores } from '../../financespot/bootstrap/stores';
 import { createFitServices, fitChangesWaiting, hasFitCopy, type FitServices } from '../../fitspot/bootstrap/createFitServices';
 import { demoFitStores, openFitStores, type FitStores } from '../../fitspot/bootstrap/stores';
-import { fromRows, type Cell } from '../../shared/adapters/google/rows';
-import { InMemoryRecordStore } from '../../shared/adapters/memory/InMemoryRecordStore';
-import type { OpenStore, StorePlace } from '../../shared/bootstrap/stores';
-import { LOCAL_PROFILE, localStore, openFinanceFile, openFitFile } from './files';
+import type { Cell } from '../../shared/adapters/google/rows';
+import type { RowProblem, TabWriter } from '../../shared/adapters/google/SheetsRecordStore';
+import { LOCAL_PROFILE, localStore, openFinanceFile, openFitFile, storesOn, type CheckedStores } from './files';
 import { oncePerSession, useAppFile } from './useAppFile';
 import type { GoogleAccount } from './useGoogleAccount';
 
@@ -21,13 +20,15 @@ export interface OpenApp<S> {
   dataKey: string;
   /** Link to the Google spreadsheet holding the data, when signed in. */
   sheetUrl?: string;
+  /** Rows of the spreadsheet that cannot be used now. */
+  problems: () => RowProblem[];
   error?: Error;
   retry: () => void;
 }
 
 export interface SheetFileStores {
-  expense: ExpenseStores;
-  fit: FitStores;
+  expense: CheckedStores<ExpenseStores>;
+  fit: CheckedStores<FitStores>;
 }
 
 interface Options {
@@ -43,14 +44,17 @@ interface Options {
 const openFinance = oncePerSession(openFinanceFile);
 const openFit = oncePerSession(openFitFile);
 
+/** Writes nowhere: the stores keep the changes in memory. */
+const NOWHERE: TabWriter = { writeTab: async () => {}, appendRows: async () => 0, updateRows: async () => {} };
+const NO_PROBLEMS = () => [];
+
 /** Dev only: exported spreadsheets, held in memory. Edits work but are gone on reload. */
 export const openSheetFileStores = async (): Promise<SheetFileStores> => {
   const res = await fetch('/sheet-dev');
   if (!res.ok) throw new Error(`Could not read the exported spreadsheets (${res.status})`);
   const tabs = (await res.json()) as Record<string, (Cell | null)[][]>;
-  const open: OpenStore = <T extends { readonly id: string }>({ tab }: StorePlace) =>
-    new InMemoryRecordStore(fromRows<T>((tabs[tab] ?? []).map((row) => row.map((c) => c ?? ''))).records);
-  return { expense: openExpenseStores(open), fit: openFitStores(open) };
+  const data = Object.fromEntries(Object.entries(tabs).map(([tab, rows]) => [tab, rows.map((row) => row.map((c) => c ?? ''))]));
+  return { expense: storesOn(NOWHERE, data, openExpenseStores), fit: storesOn(NOWHERE, data, openFitStores) };
 };
 
 export const useExpenseApp = ({ account, wanted, sampleData, sheetFile }: Options): OpenApp<ExpenseServices> => {
@@ -60,10 +64,10 @@ export const useExpenseApp = ({ account, wanted, sampleData, sheetFile }: Option
   const demo = sampleData && !session && !sheetFile;
   const services = useMemo(() => {
     if (session && !file) return undefined;
-    const stores = sheetFile?.expense ?? file?.stores ?? (demo ? demoExpenseStores() : openExpenseStores(localStore));
+    const stores = sheetFile?.expense.stores ?? file?.stores ?? (demo ? demoExpenseStores() : openExpenseStores(localStore));
     return createExpenseServices({ stores, profile: LOCAL_PROFILE, demo, sheetFile: !!sheetFile, accessToken: file?.accessToken });
   }, [!session, file, demo, sheetFile]);
-  return { services, demo, dataKey: `${demo}:${file?.sheetUrl ?? 'local'}`, sheetUrl: file?.sheetUrl, error, retry };
+  return { services, demo, dataKey: `${demo}:${file?.sheetUrl ?? 'local'}`, sheetUrl: file?.sheetUrl, problems: (sheetFile?.expense ?? file)?.problems ?? NO_PROBLEMS, error, retry };
 };
 
 export const useFitApp = ({ account, wanted, sampleData, sheetFile }: Options): OpenApp<FitServices> => {
@@ -74,8 +78,8 @@ export const useFitApp = ({ account, wanted, sampleData, sheetFile }: Options): 
   const services = useMemo(() => {
     // Until its file is open, or when it cannot be, FitSpot goes on with this device's copy.
     if (session && !file && !hasFitCopy(session.user.email)) return undefined;
-    const stores = sheetFile?.fit ?? file?.stores ?? (demo ? demoFitStores() : openFitStores(localStore));
+    const stores = sheetFile?.fit.stores ?? file?.stores ?? (demo ? demoFitStores() : openFitStores(localStore));
     return createFitServices({ stores, profile: LOCAL_PROFILE, demo: demo || !!sheetFile, google: file, lastEmail });
   }, [!session, file, demo, sheetFile, lastEmail]);
-  return { services, demo, dataKey: `${demo}:${file?.sheetUrl ?? 'local'}`, sheetUrl: file?.sheetUrl, error, retry };
+  return { services, demo, dataKey: `${demo}:${file?.sheetUrl ?? 'local'}`, sheetUrl: file?.sheetUrl, problems: (sheetFile?.fit ?? file)?.problems ?? NO_PROBLEMS, error, retry };
 };

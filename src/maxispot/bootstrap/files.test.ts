@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXPENSE_PLACES } from '../../financespot/bootstrap/stores';
 import { createFitServices, fitChangesWaiting } from '../../fitspot/bootstrap/createFitServices';
 import { FIT_PLACES, openFitStores } from '../../fitspot/bootstrap/stores';
+import type { WeighIn } from '../../fitspot/domain/health';
 import { FakeGoogle, fakeStorage } from '../../shared/adapters/google/fakeGoogle';
 import type { GoogleSession } from '../../shared/adapters/google/GoogleAuth';
 import type { Cell } from '../../shared/adapters/google/rows';
@@ -52,9 +53,9 @@ describe('a new user', () => {
   });
 
   it('keeps what was saved before signing in', async () => {
-    await localStore(FIT_PLACES.weighIns).save({ id: 'w', kg: 70 } as { id: string });
+    await localStore<WeighIn>(FIT_PLACES.weighIns).save({ id: 'w', time: '2026-12-31T06:30:00.000Z', kg: 70 });
     const { stores } = await openFitFile(signIn());
-    expect(await stores.weighIns.list()).toEqual([{ id: 'w', kg: 70 }]);
+    expect(await stores.weighIns.list()).toEqual([{ id: 'w', time: '2026-12-31T06:30:00.000Z', kg: 70 }]);
     expect(google.rows(FIT_FILE.title, 'Weights')).toHaveLength(2);
   });
 });

@@ -1,4 +1,5 @@
 import { SHARED_ERROR_TEXT } from '../../domain/appError';
+import type { ProblemKind } from '../../domain/schema';
 
 /**
  * The English texts both apps use. They also define what every other language must provide:
@@ -43,6 +44,23 @@ export const en = {
     signOut: 'Sign out',
     demoTitle: "You're viewing sample data.",
     demoText: 'Sign in with Google to use your own data.',
+  },
+  rows: {
+    title: (count: number) => (count === 1 ? '1 row of your spreadsheet could not be read.' : `${count} rows of your spreadsheet could not be read.`),
+    text: (count: number): string => (count === 1 ? 'It is left out here, and stays in the spreadsheet as it is.' : 'They are left out here, and stay in the spreadsheet as they are.'),
+    show: 'Show details',
+    hide: 'Hide details',
+    where: (tab: string, row: number) => `${tab}, row ${row}:`,
+    why: {
+      missing: (column: string) => `${column} is empty`,
+      number: (column: string) => `${column} is not a number`,
+      date: (column: string) => `${column} is not a date`,
+      option: (column: string) => `${column} has a value the app does not know`,
+      list: (column: string) => `${column} is not a valid list`,
+      repeatedId: (column: string) => `a later row has the same ${column}`,
+    } satisfies Record<ProblemKind, (column: string) => string>,
+    more: (count: number) => `And ${count} more.`,
+    fix: 'Correct this in the spreadsheet, then reload this page.',
   },
   errors: SHARED_ERROR_TEXT,
 };
