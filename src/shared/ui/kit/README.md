@@ -6,7 +6,7 @@ The whole look of MaxiSpot lives in this folder. Pages say what to show; the kit
 - `kit.css` – connects Tailwind and shadcn to those values. Tailwind only scans this folder.
 - `components.tsx`, `MonthRangePicker.tsx` – text, buttons, form controls, cards, dialogs and tables.
 - `AppShell.tsx` – sidebar on wide screens, top bar with a menu on small ones.
-- `AppSwitcher.tsx` – the name of the open app, as a button that lists the others, and `AppLauncher`, the landing page with every app's icon.
+- `AppSwitcher.tsx` – the name of the open app, as a button that lists the others, `AppLauncher`, the landing page with every app's icon, and `SuitePage`, for pages of no single app.
 - `data.tsx` – figures and lists: `StatTile`, `BarList`, `ItemList`, `LimitList`, `DisclosureList`, `Tag`, `Meter`, `IconBadge`, `Swatch`.
 - `goals.tsx` – a daily goal and what adds up to it: `GoalRing`, `GoalBar`, `AmountField`, `StickySummary`.
 - `WeekCalendar.tsx` – seven days to choose from, stacked on phones.

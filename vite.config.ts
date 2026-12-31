@@ -7,18 +7,21 @@ import readXlsxFile from 'read-excel-file/node';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { EnableBankingSimulator } from './src/financespot/adapters/enablebanking/simulator';
 
-/** `npm run dev:sheet`: serves the tabs of an exported ExpenSpot.xlsx, re-read on every page load. */
+/** What `npm run dev:sheet` reads. A tab in more than one comes from the last: the first file has old copies of FitSpot's. */
+const EXPORTS = ['MaxiSpot - Finance.xlsx', 'MaxiSpot - Fit.xlsx'];
+
+/** `npm run dev:sheet`: serves the tabs of the exported spreadsheets, re-read on every page load. */
 const sheetFile = (): Plugin => {
-  const file = fileURLToPath(new URL('./ExpenSpot.xlsx', import.meta.url));
+  const files = EXPORTS.map((name) => fileURLToPath(new URL(`./${name}`, import.meta.url))).filter((file) => existsSync(file));
   return {
     name: 'expenspot-sheet-file',
     configureServer(server) {
-      if (!existsSync(file))
-        throw new Error('ExpenSpot.xlsx not found. In Google Sheets use File > Download > .xlsx and save it in the project folder.');
+      if (!files.length)
+        throw new Error(`Neither ${EXPORTS.join(' nor ')} found. In Google Sheets use File > Download > .xlsx and save it in the project folder.`);
       server.middlewares.use('/sheet-dev', (_req, res, next) => {
-        readXlsxFile(file, { trim: false }).then((sheets) => {
+        Promise.all(files.map((file) => readXlsxFile(file, { trim: false }))).then((all) => {
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(Object.fromEntries(sheets.map((s) => [s.sheet, s.data]))));
+          res.end(JSON.stringify(Object.fromEntries(all.flat().map((s) => [s.sheet, s.data]))));
         }, next);
       });
     },

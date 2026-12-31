@@ -2,66 +2,39 @@ import { useCallback, useEffect, useState } from 'react';
 import { clearPendingScansOnDevice } from '../../financespot/adapters/local/IndexedDbPendingScanStore';
 import { forgetFitOnDevice } from '../../fitspot/bootstrap/createFitServices';
 import { GoogleAuth, type GoogleSession, type GoogleUser } from '../../shared/adapters/google/GoogleAuth';
-import { openGoogleStores, type GoogleData } from './container';
+import { forgetSettingsOnDevice } from './useSettings';
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const comdirectScriptId = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
 // The comdirect relay runs as an Apps Script that calls an outside URL; callers need this scope.
 const extraScopes = comdirectScriptId ? ['https://www.googleapis.com/auth/script.external_request'] : [];
-// Never touch the real spreadsheet while working on an exported copy.
+// Never touch the real spreadsheets while working on exported copies.
 const auth = clientId && !__LOCAL_SHEET__ ? new GoogleAuth(clientId, extraScopes) : null;
-
-// One open per session: StrictMode runs effects twice, and two concurrent opens
-// race to add the same missing tabs, which Sheets resolves as "<Tab>_conflict…".
-const opening = new WeakMap<GoogleSession, Promise<GoogleData>>();
-const openOnce = (session: GoogleSession): Promise<GoogleData> => {
-  let p = opening.get(session);
-  if (!p) {
-    p = openGoogleStores(session);
-    opening.set(session, p);
-    p.catch(() => opening.delete(session));
-  }
-  return p;
-};
 
 export type AccountState =
   | { status: 'unavailable' } // no client id configured: local-only build
   | { status: 'signed-out'; lastEmail: string | null; error?: Error }
-  | { status: 'connecting'; user?: GoogleUser }
+  | { status: 'connecting' }
   | { status: 'signed-in'; user: GoogleUser; expired: boolean };
 
 export interface GoogleAccount {
   state: AccountState;
-  google?: GoogleData;
+  /** What each app opens its own spreadsheet with. */
+  session: GoogleSession | null;
   /** The account used last on this device, also while signed out. */
   lastEmail: string | null;
   signIn: () => void;
   signOut: () => void;
 }
 
-/** Owns the Google session and the Sheets-backed stores opened with it. */
+/** Owns the Google session. */
 export const useGoogleAccount = (): GoogleAccount => {
   const [session, setSession] = useState<GoogleSession | null>(() => auth?.restore() ?? null);
-  const [google, setGoogle] = useState<GoogleAccount['google']>();
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
 
   useEffect(() => auth?.preload(), []);
-
-  // Open the spreadsheet whenever a new session arrives (sign-in or page reload).
-  useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    setBusy(true);
-    openOnce(session)
-      .then((g) => !cancelled && (setGoogle(g), setError(undefined)))
-      .catch((e: Error) => !cancelled && (setError(e), setSession(null)))
-      .finally(() => !cancelled && setBusy(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
 
   // Tokens last about an hour; flag it so the UI can offer to reconnect.
   useEffect(() => {
@@ -76,24 +49,27 @@ export const useGoogleAccount = (): GoogleAccount => {
     setBusy(true);
     auth
       .signIn()
-      .then(setSession)
-      .catch((e: Error) => (setError(e), setBusy(false)));
+      .then((s) => (setSession(s), setError(undefined)))
+      .catch((e: Error) => setError(e))
+      .finally(() => setBusy(false));
   }, []);
 
   const signOut = useCallback(() => {
-    if (session) forgetFitOnDevice(session.user.email);
+    if (session) {
+      forgetFitOnDevice(session.user.email);
+      forgetSettingsOnDevice(session.user.email);
+    }
     auth?.signOut(session);
     // Waiting ticket photos belong to the signed-in person; don't leave them behind.
     void clearPendingScansOnDevice().catch(() => undefined);
     setSession(null);
-    setGoogle(undefined);
   }, [session]);
 
   let state: AccountState;
   if (!auth) state = { status: 'unavailable' };
-  else if (busy) state = { status: 'connecting', user: session?.user };
-  else if (session && google) state = { status: 'signed-in', user: session.user, expired };
+  else if (busy) state = { status: 'connecting' };
+  else if (session) state = { status: 'signed-in', user: session.user, expired };
   else state = { status: 'signed-out', lastEmail: auth.lastEmail(), error };
 
-  return { state, google: session ? google : undefined, lastEmail: auth?.lastEmail() ?? null, signIn, signOut };
+  return { state, session, lastEmail: auth?.lastEmail() ?? null, signIn, signOut };
 };

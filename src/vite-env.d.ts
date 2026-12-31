@@ -13,5 +13,5 @@ declare const __GEMINI_DEV_PROXY__: boolean;
 /** True in `npm run dev`: without Google sign-in, Enable Banking is simulated (see vite.config.ts). */
 declare const __ENABLE_BANKING_SIMULATOR__: boolean;
 
-/** True in `npm run dev:sheet`, which runs on an exported ExpenSpot.xlsx (see vite.config.ts). */
+/** True in `npm run dev:sheet`, which runs on exported spreadsheets (see vite.config.ts). */
 declare const __LOCAL_SHEET__: boolean;

@@ -6,6 +6,8 @@ const LANGUAGE_KEY = 'expenspot:language';
 interface LanguageContextValue {
   language: Language;
   setLanguage: (language: Language) => void;
+  /** Whether someone chose it on this device, rather than it being the default. */
+  chosen: boolean;
 }
 
 const Ctx = createContext<LanguageContextValue | null>(null);
@@ -23,6 +25,7 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
   const value = useMemo(
     () => ({
       language,
+      chosen: isLanguage(localStorage.getItem(LANGUAGE_KEY)),
       setLanguage: (next: Language) => {
         localStorage.setItem(LANGUAGE_KEY, next);
         setLanguage(next);

@@ -1,11 +1,9 @@
-import { StrictMode, useMemo } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { HashRouter } from 'react-router';
 import { captureApprovalReturn } from '../financespot/ui/banksync/approvalReturn';
-import { ExpenseServicesProvider } from '../financespot/ui/ServicesContext';
-import { FitServicesProvider } from '../fitspot/ui/ServicesContext';
 import { LanguageProvider } from '../shared/ui/i18n/LanguageContext';
-import { createServices, openSheetFileStores } from './bootstrap/container';
-import { useGoogleAccount } from './bootstrap/useGoogleAccount';
+import { openSheetFileStores } from './bootstrap/useApps';
 import { App } from './ui/App';
 import '../shared/ui/layout.css';
 import '../financespot/ui/layout.css';
@@ -28,23 +26,7 @@ if (demoParam === '0' || demoParam === '1') sessionStorage.setItem(DEMO_KEY, dem
 
 const sheetFile = __LOCAL_SHEET__ ? await openSheetFileStores() : undefined;
 
-const Root = () => {
-  const demo = !sheetFile && sessionStorage.getItem(DEMO_KEY) !== '0';
-  const account = useGoogleAccount();
-  // Signed-in users always see their own data, never the demo.
-  const showDemo = demo && !account.google;
-  const services = useMemo(
-    () => createServices({ demo: showDemo, google: account.google, sheetFile, lastEmail: account.lastEmail }),
-    [showDemo, account.google, account.lastEmail],
-  );
-  return (
-    <ExpenseServicesProvider services={services.expense}>
-      <FitServicesProvider services={services.fit}>
-        <App key={`${showDemo}:${services.sheetUrl ?? 'local'}`} account={account} demo={services.demo} sheetUrl={services.sheetUrl} />
-      </FitServicesProvider>
-    </ExpenseServicesProvider>
-  );
-};
+const sampleData = sessionStorage.getItem(DEMO_KEY) !== '0';
 
 // Lets the app open without a connection. Only in the built app: in development it would serve old code.
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
@@ -53,7 +35,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LanguageProvider>
-      <Root />
+      <HashRouter>
+        <App sampleData={sampleData} sheetFile={sheetFile} />
+      </HashRouter>
     </LanguageProvider>
   </StrictMode>,
 );

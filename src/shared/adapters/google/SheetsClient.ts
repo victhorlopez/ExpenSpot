@@ -1,12 +1,44 @@
-// Thin fetch wrapper over the Drive and Sheets REST APIs. Finds or creates the
-// user's ExpenSpot spreadsheet in their own Drive; that file is the app's database.
+// Thin fetch wrapper over the Drive and Sheets REST APIs. Finds or creates spreadsheets
+// in the user's own Drive, one per app, in a MaxiSpot folder; they are the apps' databases.
 import { SharedError } from '../../domain/appError';
 import type { Cell } from './rows';
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
-const APP_PROP = { key: 'expenspot', value: 'v1' };
-const FILE_KEY = 'expenspot:google:spreadsheet';
+
+/** A hidden mark on a file: only this app sees it, and it stays when the user renames or moves the file. */
+export interface DriveTag {
+  readonly key: string;
+  readonly value: string;
+}
+
+/** One app's spreadsheet. */
+export interface SheetFile {
+  /** How the file is found again, from any browser: never change it. */
+  readonly tag: DriveTag;
+  /** Where this browser remembers the file's id. */
+  readonly cacheKey: string;
+  /** Its name when it is created; the user may change it. */
+  readonly title: string;
+  readonly tabs: readonly string[];
+}
+
+const FOLDER = { title: 'MaxiSpot', tag: { key: 'maxispot', value: 'folder' } };
+const FOLDER_TYPE = 'application/vnd.google-apps.folder';
+const SHEET_TYPE = 'application/vnd.google-apps.spreadsheet';
+
+interface Tab {
+  title: string;
+  sheetId: number;
+}
+
+interface DriveInfo {
+  id: string;
+  name?: string;
+  parents?: string[];
+  appProperties?: Record<string, string>;
+}
+const INFO = 'id,name,parents,appProperties';
 
 export class SessionExpiredError extends SharedError {
   constructor() {
@@ -15,6 +47,8 @@ export class SessionExpiredError extends SharedError {
 }
 
 export class SheetsClient {
+  private known?: Tab[];
+
   private constructor(
     private readonly token: string,
     readonly spreadsheetId: string,
@@ -24,23 +58,61 @@ export class SheetsClient {
     return `https://docs.google.com/spreadsheets/d/${this.spreadsheetId}/edit`;
   }
 
-  /** Opens the user's ExpenSpot spreadsheet, creating it (with every tab) on first use. */
-  static async open(token: string, ownerEmail: string, tabs: readonly string[]): Promise<SheetsClient> {
-    const cacheKey = `${FILE_KEY}:${ownerEmail}`;
-    const id = localStorage.getItem(cacheKey) ?? (await find(token)) ?? (await create(token, tabs));
-    localStorage.setItem(cacheKey, id);
-    const client = new SheetsClient(token, id);
-    try {
-      await client.ensureTabs(tabs);
-    } catch (e) {
-      // Cached id of a file that was deleted: forget it and start again.
-      if (e instanceof HttpError && e.status === 404) {
-        localStorage.removeItem(cacheKey);
-        return SheetsClient.open(token, ownerEmail, tabs);
-      }
-      throw e;
-    }
+  /** Opens a spreadsheet, creating it (with every tab) on first use. */
+  static async open(token: string, ownerEmail: string, file: SheetFile): Promise<SheetsClient> {
+    const existing = await SheetsClient.openExisting(token, ownerEmail, file);
+    const client = existing ?? new SheetsClient(token, await createFile(token, file));
+    await client.ensureTabs(file.tabs, !existing);
+    localStorage.setItem(cacheKeyOf(file, ownerEmail), client.spreadsheetId);
     return client;
+  }
+
+  /** The spreadsheet as it is, or undefined when the user has none. */
+  static async openExisting(token: string, ownerEmail: string, file: SheetFile): Promise<SheetsClient | undefined> {
+    const cached = localStorage.getItem(cacheKeyOf(file, ownerEmail));
+    if (cached) {
+      const client = new SheetsClient(token, cached);
+      try {
+        await client.tabNames();
+        return client;
+      } catch (e) {
+        // The id of a file that was deleted: forget it and look again.
+        if (!(e instanceof HttpError && e.status === 404)) throw e;
+        localStorage.removeItem(cacheKeyOf(file, ownerEmail));
+      }
+    }
+    const found = await find(token, file.tag);
+    return found && new SheetsClient(token, found.id);
+  }
+
+  async tabNames(): Promise<string[]> {
+    return (await this.tabs()).map((t) => t.title);
+  }
+
+  /** A hidden mark set earlier with setTag. */
+  async tagOf(key: string): Promise<string | undefined> {
+    return (await this.info()).appProperties?.[key];
+  }
+
+  async setTag({ key, value }: DriveTag): Promise<void> {
+    await api(this.token, `${DRIVE}/${this.spreadsheetId}`, { method: 'PATCH', body: JSON.stringify({ appProperties: { [key]: value } }) });
+  }
+
+  /**
+   * Once per file, marked with `done`: gives a file from before there was a folder its new name and
+   * puts it in the folder. A name or a place the user chose is left alone.
+   */
+  async adopt({ from, to, done }: { from: string; to: string; done: DriveTag }): Promise<void> {
+    const file = await this.info();
+    if (file.appProperties?.[done.key] === done.value) return;
+    const folder = await ensureFolder(this.token);
+    // The app cannot ask which folder is the top one, but its own folder was made there.
+    const top = folder.parents?.[0];
+    const move = top && file.parents?.[0] === top ? `?${new URLSearchParams({ addParents: folder.id, removeParents: top })}` : '';
+    await api(this.token, `${DRIVE}/${this.spreadsheetId}${move}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...(file.name === from && { name: to }), appProperties: { [done.key]: done.value } }),
+    });
   }
 
   async readTabs(tabs: readonly string[]): Promise<Record<string, Cell[][]>> {
@@ -57,6 +129,7 @@ export class SheetsClient {
   async writeTab(tab: string, rows: Cell[][]): Promise<void> {
     const base = `${SHEETS}/${this.spreadsheetId}/values`;
     await api(this.token, `${base}/${encodeURIComponent(quote(tab))}:clear`, { method: 'POST', body: '{}' });
+    if (!rows.length) return;
     await api(this.token, `${base}/${encodeURIComponent(quote(tab))}?valueInputOption=RAW`, {
       method: 'PUT',
       body: JSON.stringify({ values: rows }),
@@ -91,44 +164,69 @@ export class SheetsClient {
     });
   }
 
-  private async ensureTabs(tabs: readonly string[]): Promise<void> {
-    const meta = await api<{ sheets: { properties: { title: string } }[] }>(
+  private info(): Promise<DriveInfo> {
+    return api<DriveInfo>(this.token, `${DRIVE}/${this.spreadsheetId}?fields=${INFO}`);
+  }
+
+  /** Asked for once, until tabs are added. */
+  private async tabs(): Promise<Tab[]> {
+    if (this.known) return this.known;
+    const meta = await api<{ sheets: { properties: Tab }[] }>(
       this.token,
-      `${SHEETS}/${this.spreadsheetId}?fields=sheets.properties.title`,
+      `${SHEETS}/${this.spreadsheetId}?fields=sheets.properties(title,sheetId)`,
     );
-    const have = new Set(meta.sheets.map((s) => s.properties.title));
-    const missing = tabs.filter((t) => !have.has(t));
+    return (this.known = meta.sheets.map((s) => s.properties));
+  }
+
+  /** Adds the tabs that are missing. A new file also loses the empty tab Google puts in it. */
+  private async ensureTabs(tabs: readonly string[], isNew: boolean): Promise<void> {
+    const have = await this.tabs();
+    const missing = tabs.filter((t) => !have.some((h) => h.title === t));
     if (!missing.length) return;
+    this.known = undefined;
     await api(this.token, `${SHEETS}/${this.spreadsheetId}:batchUpdate`, {
       method: 'POST',
-      body: JSON.stringify({ requests: missing.map((title) => ({ addSheet: { properties: { title } } })) }),
+      body: JSON.stringify({
+        requests: [
+          ...missing.map((title) => ({ addSheet: { properties: { title, ...(isNew && { gridProperties: { frozenRowCount: 1 } }) } } })),
+          ...(isNew ? have.map(({ sheetId }) => ({ deleteSheet: { sheetId } })) : []),
+        ],
+      }),
     });
   }
 }
 
-const find = async (token: string): Promise<string | null> => {
-  const q = `appProperties has { key='${APP_PROP.key}' and value='${APP_PROP.value}' } and trashed = false`;
-  const res = await api<{ files: { id: string }[] }>(
+const cacheKeyOf = (file: SheetFile, ownerEmail: string) => `${file.cacheKey}:${ownerEmail}`;
+
+const find = async (token: string, tag: DriveTag): Promise<DriveInfo | undefined> => {
+  const q = `appProperties has { key='${tag.key}' and value='${tag.value}' } and trashed = false`;
+  const res = await api<{ files: DriveInfo[] }>(
     token,
-    `${DRIVE}?${new URLSearchParams({ q, fields: 'files(id)', orderBy: 'createdTime', pageSize: '1' })}`,
+    `${DRIVE}?${new URLSearchParams({ q, fields: `files(${INFO})`, orderBy: 'createdTime', pageSize: '1' })}`,
   );
-  return res.files[0]?.id ?? null;
+  return res.files[0];
 };
 
-const create = async (token: string, tabs: readonly string[]): Promise<string> => {
-  const sheet = await api<{ spreadsheetId: string }>(token, SHEETS, {
+/** Tagged in the same request that makes it, so a file is never left behind without its tag. */
+const create = (token: string, { title, tag }: { title: string; tag: DriveTag }, mimeType: string, parents?: string[]) =>
+  api<DriveInfo>(token, `${DRIVE}?fields=${INFO}`, {
     method: 'POST',
-    body: JSON.stringify({
-      properties: { title: 'ExpenSpot' },
-      sheets: tabs.map((title) => ({ properties: { title, gridProperties: { frozenRowCount: 1 } } })),
-    }),
+    body: JSON.stringify({ name: title, mimeType, parents, appProperties: { [tag.key]: tag.value } }),
   });
-  // Tag the file so we find it again from any browser.
-  await api(token, `${DRIVE}/${sheet.spreadsheetId}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ appProperties: { [APP_PROP.key]: APP_PROP.value } }),
-  });
-  return sheet.spreadsheetId;
+
+const createFile = async (token: string, file: SheetFile): Promise<string> =>
+  (await create(token, file, SHEET_TYPE, [(await ensureFolder(token)).id])).id;
+
+// One search per sign-in: the apps open their files at the same time, and each would make a folder.
+const folders = new Map<string, Promise<DriveInfo>>();
+const ensureFolder = (token: string): Promise<DriveInfo> => {
+  let folder = folders.get(token);
+  if (!folder) {
+    folder = find(token, FOLDER.tag).then((found) => found ?? create(token, FOLDER, FOLDER_TYPE));
+    folders.set(token, folder);
+    folder.catch(() => folders.delete(token));
+  }
+  return folder;
 };
 
 const quote = (tab: string) => `'${tab.replace(/'/g, "''")}'`;

@@ -18,6 +18,15 @@ export const ca: SharedMessages = {
     openMenu: 'Obre el menú',
     closeMenu: 'Tanca el menú',
     otherApps: 'Altres aplicacions',
+    settings: 'Configuració',
+    back: 'Enrere',
+    apps: 'Aplicacions',
+    appsHelp: 'Una aplicació desactivada queda amagada i el seu full no s’obre. Les dades es conserven i la pots tornar a activar.',
+    oneApp: 'Almenys una aplicació ha d’estar activada.',
+    settingsWaiting: 'Desat en aquest dispositiu. Arribarà als altres quan tinguis connexió i la sessió iniciada.',
+    openFailed: 'No s’han pogut obrir les teves dades.',
+    tryAgain: 'Torna-ho a provar',
+    settingsFailed: 'No s’ha pogut obrir la teva configuració a Google Drive i es fa servir la d’aquest dispositiu.',
   },
   account: {
     connecting: 'S’està connectant amb Google…',
@@ -39,5 +48,6 @@ export const ca: SharedMessages = {
     googleProfile: 'No s’ha pogut llegir el teu perfil de Google ({status}).',
     googleApi: 'Error {status} de l’API de Google: {reason}',
     appsScriptApi: 'Error {status} de l’API d’Apps Script: {reason}',
+    moveIncomplete: 'Les teves dades no han arribat completes al full nou i encara no es fa servir. No s’ha esborrat res: torna-ho a provar.',
   },
 };

@@ -18,6 +18,15 @@ export const es: SharedMessages = {
     openMenu: 'Abrir menú',
     closeMenu: 'Cerrar menú',
     otherApps: 'Otras aplicaciones',
+    settings: 'Ajustes',
+    back: 'Volver',
+    apps: 'Aplicaciones',
+    appsHelp: 'Una aplicación desactivada queda oculta y su hoja no se abre. Sus datos se conservan y puedes volver a activarla.',
+    oneApp: 'Al menos una aplicación debe estar activada.',
+    settingsWaiting: 'Guardado en este dispositivo. Llegará a los demás cuando tengas conexión y la sesión iniciada.',
+    openFailed: 'No se han podido abrir tus datos.',
+    tryAgain: 'Intentar de nuevo',
+    settingsFailed: 'No se han podido abrir tus ajustes en Google Drive y se usan los de este dispositivo.',
   },
   account: {
     connecting: 'Conectando con Google…',
@@ -39,5 +48,6 @@ export const es: SharedMessages = {
     googleProfile: 'No se ha podido leer tu perfil de Google ({status}).',
     googleApi: 'Error {status} de la API de Google: {reason}',
     appsScriptApi: 'Error {status} de la API de Apps Script: {reason}',
+    moveIncomplete: 'Tus datos no han llegado completos a la hoja nueva y aún no se usa. No se ha borrado nada: inténtalo de nuevo.',
   },
 };

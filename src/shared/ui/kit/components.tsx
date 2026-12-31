@@ -309,9 +309,9 @@ export const Select = ({
   );
 };
 
-export const Checkbox = ({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) => (
-  <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
-    <ShCheckbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+export const Checkbox = ({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) => (
+  <label className="inline-flex cursor-pointer items-center gap-2 text-sm has-disabled:cursor-default">
+    <ShCheckbox checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} />
     {label}
   </label>
 );

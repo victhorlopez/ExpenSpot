@@ -29,6 +29,7 @@ export const SHARED_ERROR_TEXT = {
   googleProfile: 'Could not read your Google profile ({status}).',
   googleApi: 'Google API error {status}: {reason}',
   appsScriptApi: 'Apps Script API error {status}: {reason}',
+  moveIncomplete: 'Your data did not arrive complete in its new spreadsheet, so it is not used yet. Nothing was deleted: try again.',
 };
 
 export type SharedErrorCode = keyof typeof SHARED_ERROR_TEXT;

@@ -1,7 +1,7 @@
 # MaxiSpot
 
-A place for personal apps. They run in your browser and keep your data in a spreadsheet in your own
-Google Drive. There are two so far:
+A place for personal apps. They run in your browser and keep your data in your own Google Drive,
+in one spreadsheet per app. There are two so far:
 
 - **[FinanceSpot](#financespot-features):** your expenses, bank accounts, budgets and receipts.
 - **[FitSpot](#fitspot-features):** your training, weight and diet.
@@ -9,6 +9,8 @@ Google Drive. There are two so far:
 ![MaxiSpot's start page, with an icon for FinanceSpot and one for FitSpot](docs/images/home.png)
 
 MaxiSpot opens on this page; the button with the app's name, at the top of the menu, changes between them.
+In *Settings*, below the icons, you choose the language and which apps you use. An app you turn off is hidden
+and its spreadsheet is not opened, but its data stays. These settings are the same on all your devices.
 
 There is no server: you fork it, connect your own Google project, and GitHub Pages hosts it for free.
 
@@ -71,7 +73,9 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 
 ## Where your data goes
 
-- **Your spreadsheet:** the app can only see Drive files it created itself, not the rest of your Drive.
+- **Your spreadsheets:** in a `MaxiSpot` folder in your Drive, one per app and one for the settings. An app's
+  spreadsheet is only opened when you go to that app, so each works without the others. The app can only see
+  Drive files it created itself, not the rest of your Drive.
 - **Bank logins:** never saved. comdirect's are asked for at each pull; with Enable Banking you log
   in on your bank's page, and your transactions pass through that provider.
 - **Ticket photos:** sent to Google Gemini, only after you agree. They are not kept once read.
@@ -124,7 +128,7 @@ If you publish it (*In production*), anyone with a Google account can sign in, a
 expire after 7 days. If Google shows its "unverified app" warning, only 100 new users in total can
 join until it has verified your app. For yourself and a few people, *Testing* is simplest.
 
-Each person's data goes to a spreadsheet in their own Drive. Their requests to the Google Sheets API
+Each person's data goes to spreadsheets in their own Drive. Their requests to the Google Sheets API
 count towards your Cloud project's limits, which are free and enough for a few people.
 
 ### 3. Add the client ID and deploy
@@ -135,9 +139,16 @@ count towards your Cloud project's limits, which are free and enough for a few p
 3. Open your app and sign in. Google may warn that the app is not verified: it is your own
    project, so continue.
 
-The first sign-in creates a spreadsheet called `ExpenSpot` (FinanceSpot's first name) in your Drive,
-which both apps use. Google sign-ins last
-about an hour; after that the app asks you to reconnect.
+The first sign-in creates a `MaxiSpot` folder in your Drive with `MaxiSpot - Settings`. `MaxiSpot - Finance`
+and `MaxiSpot - Fit` are added the first time you open each app. You can rename or move them, as the app finds
+them by a hidden mark, but do not rename their tabs or columns. Google sign-ins last about an hour; after that
+the app asks you to reconnect.
+
+**If you used it when there was one `ExpenSpot` spreadsheet:** that file becomes `MaxiSpot - Finance` the next time
+you open FinanceSpot, with its data as it was. If you had moved or renamed it, it stays that way. The first time you
+open FitSpot, its tabs are copied to `MaxiSpot - Fit` and compared. The old ones stay in the first file as a
+backup and are not used any more; delete them when you have checked the new ones. Close MaxiSpot on all your
+devices first, because one that still has the old version would go on saving to the old tabs.
 
 ### 4. Create the relay (optional)
 
@@ -413,7 +424,7 @@ all three.
 
 ```sh
 npm run dev           # sample data, or your own after signing in
-npm run dev:sheet     # a downloaded copy of your spreadsheet
+npm run dev:sheet     # downloaded copies of your spreadsheets
 npm test
 npm run build         # output in dist/, served at /MaxiSpot/
 npm run relay:create  # make the relay, the first time
@@ -423,11 +434,11 @@ npm run banks:update  # refresh the list of banks
 
 ### Testing with your own data
 
-In Google Sheets, open the `ExpenSpot` spreadsheet, choose *File → Download →
-Microsoft Excel (.xlsx)* and save it as `ExpenSpot.xlsx` in the project folder
-(git ignores it). `npm run dev:sheet` then runs the app on that copy. Google
-sign-in is off in this mode, so your real spreadsheet is never touched; edits stay
-in memory and are gone on reload. Download the file again to get newer data.
+In Google Sheets, open `MaxiSpot - Finance`, choose *File → Download → Microsoft Excel (.xlsx)* and
+save it with that name in the project folder (git ignores it). Do the same with `MaxiSpot - Fit`; one
+of them is enough to start. `npm run dev:sheet` then runs the app on those copies. Google sign-in is
+off in this mode, so your real spreadsheets are never touched; edits stay in memory and are gone on
+reload. Download the files again to get newer data.
 
 ## Architecture
 
@@ -436,7 +447,7 @@ src/
   financespot/ Expenses, banks, tickets and budgets
   fitspot/     Training, health and diet
   shared/      What both apps use: the UI kit, Google sign-in and Sheets, stores, languages
-  maxispot/    What joins them into one site: main.tsx, app switcher, account, container
+  maxispot/    What joins them into one site: main.tsx, app switcher, account, settings, files
 ```
 
 `financespot` and `fitspot` never import each other, and `shared` imports neither; only
@@ -455,7 +466,8 @@ bootstrap/           Composition root: wires adapters to ports; stores.ts names 
 
 Rules: `domain` imports only the base error in `shared/domain`; `application` imports only
 `domain` and ports; adapters implement ports; only `bootstrap` knows concrete adapters.
-`maxispot/bootstrap/container.ts` opens the spreadsheet once and hands each app its tabs.
+`maxispot/bootstrap/files.ts` knows every spreadsheet, and `useApps.ts` opens an app's own when it is needed.
+A new app gets its own file there and an entry in `maxispot/domain/apps.ts`; it is on until someone turns it off.
 
 ### Adding a connection
 

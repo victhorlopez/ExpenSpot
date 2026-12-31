@@ -32,11 +32,15 @@ const deviceKeys = (owner: string) => ({
   foods: `expenspot:fit:${owner}:foods`,
 });
 /** A device that was last signed in before there were foods has no copy of them, and still works offline. */
-const hasFitCopy = (owner: string): boolean => {
+export const hasFitCopy = (owner: string): boolean => {
   const { foods: _foods, ...needed } = deviceKeys(owner);
   return Object.values(needed).every((key) => hasDeviceCopy(key));
 };
 const activeKey = (owner: string) => `expenspot:fit:${owner}:active`;
+
+/** Whether this device has changes that never reached the spreadsheet. */
+export const fitChangesWaiting = (owner: string): boolean =>
+  Object.values(deviceKeys(owner)).some((key) => new DeviceCopyStore(key).waiting() > 0);
 
 /** Signing out leaves nothing behind, except what is unfinished or never reached the spreadsheet. */
 export const forgetFitOnDevice = (email: string): void => {

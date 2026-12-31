@@ -1,5 +1,6 @@
 import { DropdownMenu } from 'radix-ui';
 import type { ReactNode } from 'react';
+import { IconButton } from './components';
 import { Icon } from './Icon';
 import { cn } from './lib/utils';
 
@@ -46,6 +47,17 @@ export const AppLauncher = <A extends SwitcherApp>({
       </div>
     </div>
     <div className="grid w-full max-w-60 gap-2">{footer}</div>
+  </main>
+);
+
+/** A page of the suite itself, not of one app: narrow, without a menu. */
+export const SuitePage = ({ title, back, children }: { title: string; back: { label: string; onClick: () => void }; children: ReactNode }) => (
+  <main className="mx-auto grid w-full max-w-xl gap-5 px-4 py-8">
+    <div className="flex items-center gap-3">
+      <IconButton icon="chevron-left" label={back.label} onClick={back.onClick} />
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+    </div>
+    {children}
   </main>
 );
 
