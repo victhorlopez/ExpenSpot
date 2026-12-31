@@ -12,6 +12,15 @@ MaxiSpot opens on this page; the button with the app's name, at the top of the m
 In *Settings*, below the icons, you choose the language and which apps you use. An app you turn off is hidden
 and its spreadsheet is not opened, but its data stays. These settings are the same on all your devices.
 
+**Install it** to open it from its own icon, in its own window:
+
+- **Android:** in Chrome, menu → *Add to Home screen* → *Install*.
+- **iPhone and iPad:** in Safari, *Share* → *Add to Home Screen*.
+- **Computer:** in Chrome or Edge, the install button in the address bar.
+
+It is the same app and updates itself. You may have to sign in again in the installed one, and on an iPhone it does
+not share the data saved in Safari without signing in.
+
 There is no server: you fork it, connect your own Google project, and GitHub Pages hosts it for free.
 
 <sub>All screenshots show the app's built-in sample data.</sub>
