@@ -271,8 +271,11 @@ check the first pull of each bank against its own app.
 which is not an official one: it can stop working at any time. Importing the export file does not depend on it.
 It needs the relay, and the relay only reads weight records.
 
-1. In a desktop browser, open <https://user.huami.com/privacy2/index.html#/>, choose *Export data* and sign
-   in with your Zepp Life account. You do not need to export anything.
+You need a computer for this, as phone browsers do not show cookies:
+
+1. In Chrome or Edge, open <https://user.huami.com/privacy2/index.html#/>, choose *Export data* and sign in the
+   same way as in the Zepp Life app (with Xiaomi, if you use that there). You do not need to export anything;
+   do not choose any option that deletes data.
 2. Open the developer tools (F12) → *Application* → *Cookies* → the `huami.com` site, and copy the values of
    `userid` and `apptoken`.
 3. In the relay's *Script properties*, add them as `ZEPP_USER_ID` and `ZEPP_APP_TOKEN`.
@@ -283,6 +286,18 @@ then asks for a new one, and you repeat steps 1 to 3. If the pull finds nothing 
 your account may be on another server: add its name as `ZEPP_HOST`, such as `api-mifit-us3.zepp.com`.
 
 A weigh-in you delete in FitSpot does not come back with the next pull.
+
+The pull has only been tested with made-up answers so far, so compare the first one with Zepp Life.
+
+**Without the token**, importing the export file works today. These other ways are not built, only looked into:
+
+- **iPhone:** Zepp Life can send weights to Apple Health, and a Shortcut could pass them on to FitSpot.
+- **Android:** an extra app could copy weights from Health Connect to Google Sheets. It is not confirmed that
+  Zepp Life, unlike the newer Zepp app, writes to Health Connect.
+- **Bluetooth, straight from the scale:** not on an iPhone, and it depends on the scale's model.
+- **A window in the app to paste the token**, which would save opening the script properties each time.
+
+Mi Fitness's own transfer from Zepp Life is an arrangement between the two companies that this app cannot use.
 
 ### Deploying the relay
 
