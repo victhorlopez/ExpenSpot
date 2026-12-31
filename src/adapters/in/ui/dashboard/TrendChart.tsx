@@ -16,6 +16,9 @@ import type { DashboardModel } from '../../../../application/ports/in';
 import { categoryColor, categoryName } from '../common/colors';
 import { dayLabel, eur, eurShort, monthLabel } from '../common/format';
 
+/** The legend comes after the tooltip in the DOM and would otherwise be drawn over it. Stays below the sticky top bar (10). */
+const TOOLTIP_ON_TOP = { zIndex: 1 };
+
 /**
  * A range shows monthly spend stacked by category; a single month shows the
  * running total day by day (how fast the month is being spent).
@@ -72,6 +75,7 @@ export const TrendChart = ({ model }: { model: DashboardModel }) => {
                   cursor={{ fill: 'var(--hover)' }}
                   formatter={(v, id) => [eur(Number(v)), categoryName(model.categories, String(id))]}
                   contentStyle={{ background: 'var(--surface-1)', border: '1px solid var(--grid)', borderRadius: 8 }}
+                  wrapperStyle={TOOLTIP_ON_TOP}
                   itemSorter={(item) => -Number(item.value)}
                 />
                 <Legend itemSorter={null} formatter={(id) => <span className="legend-text">{categoryName(model.categories, String(id))}</span>} iconType="circle" iconSize={8} />
@@ -98,6 +102,7 @@ export const TrendChart = ({ model }: { model: DashboardModel }) => {
                   cursor={{ stroke: 'var(--axis)' }}
                   formatter={(v, key) => [eur(Number(v)), key === 'cumulative' ? 'Spent so far' : 'That day']}
                   contentStyle={{ background: 'var(--surface-1)', border: '1px solid var(--grid)', borderRadius: 8 }}
+                  wrapperStyle={TOOLTIP_ON_TOP}
                 />
                 <Line type="monotone" dataKey="cumulative" stroke="var(--series-1)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
               </LineChart>
