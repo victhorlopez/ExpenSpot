@@ -34,8 +34,8 @@ export interface HttpResponse {
 
 export type HttpTransport = (req: HttpRequest) => Promise<HttpResponse>;
 
-/** Stops a runaway loop if the API never reports the end. 40 pages is far beyond a year. */
-const MAX_PAGES = 40;
+/** Stops a runaway loop if the API never reports the end. Pages may hold only 20 rows, so this must cover years. */
+const MAX_PAGES = 200;
 /** Pause between pages to stay well under any rate limit. */
 const PAGE_DELAY_MS = 1000;
 
@@ -103,15 +103,18 @@ export class ComdirectConnector implements BankConnector {
     const out: BankTransaction[] = [];
     let first = 0;
     let newestFirst = true;
+    // Without min-bookingDate comdirect only returns about the last 180 days. The parameter is
+    // missing from the swagger file for accounts, but is reported to work in comdirect's community.
+    const query = `transactionState=BOOKED&min-bookingDate=${input.earliest}`;
     for (let page = 0; page < MAX_PAGES; page++) {
       if (page > 0) await this.sleep(PAGE_DELAY_MS);
       const res = await api.get<Page<ComdirectTransaction>>(
-        `/api/banking/v1/accounts/${encodeURIComponent(accountId)}/transactions?transactionState=BOOKED&paging-first=${first}`,
+        `/api/banking/v1/accounts/${encodeURIComponent(accountId)}/transactions?${query}&paging-first=${first}`,
       );
       const rows = res.values ?? [];
       const matches = res.paging?.matches;
       // Logged so the real page size and total are visible after the first pull.
-      console.info(`[comdirect] page ${page}: ${rows.length} rows from index ${first}, ${matches ?? '?'} in total`);
+      console.info(`[comdirect] page ${page}: ${rows.length} rows from index ${first}, ${matches ?? '?'} in total, last booking ${rows[rows.length - 1]?.bookingDate ?? '-'}`);
       if (!rows.length) break;
       // Stopping early is only safe if the API lists newest first; otherwise read every page.
       if (page === 0) newestFirst = (rows[0].bookingDate ?? '') >= (rows[rows.length - 1].bookingDate ?? '');

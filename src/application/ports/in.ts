@@ -139,12 +139,16 @@ export interface BankImportUseCases {
   connectors(): { id: string; displayName: string; supports: readonly BankImportInput['kind'][] }[];
   import(connectorId: string, input: { kind: 'file'; file: File }): Promise<ImportResult>;
   status(connectorId: string): Promise<BankSyncStatus>;
-  /** Pulls new transactions over the bank's API. Only one pull runs at a time. */
+  /**
+   * Pulls new transactions over the bank's API. Only one pull runs at a time.
+   * daysBack re-reads that much history instead of continuing from the last booking.
+   */
   pull(
     connectorId: string,
     credentials: BankCredentials,
     tan: TanHandler,
     onProgress?: (message: string) => void,
+    daysBack?: number,
   ): Promise<ImportResult>;
 }
 

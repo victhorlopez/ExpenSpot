@@ -67,6 +67,7 @@ export class BankImportService implements BankImportUseCases {
     credentials: BankCredentials,
     tan: TanHandler,
     onProgress?: (message: string) => void,
+    daysBack?: number,
   ): Promise<ImportResult> {
     const connector = this.connector(connectorId, 'api');
     // Guards against a double click or a second popup starting a parallel pull.
@@ -74,7 +75,7 @@ export class BankImportService implements BankImportUseCases {
     this.pulling = true;
     try {
       const state = await this.syncState(connectorId);
-      const earliest = pullWindowStart(state, this.now());
+      const earliest = pullWindowStart(state, this.now(), daysBack);
       const txs = await connector.fetchTransactions({ kind: 'api', credentials, tan, earliest, onProgress });
       const result = await this.store(connector, txs);
       // Only after the sheet save succeeded: a failed pull is simply retried next time.

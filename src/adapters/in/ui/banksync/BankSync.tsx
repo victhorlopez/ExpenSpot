@@ -2,7 +2,7 @@
 // (once per browser session) and from the "Pull from comdirect" button.
 // Login fields are plain form fields with standard names so Bitwarden (or any
 // password manager) can fill them; nothing typed here is stored.
-import { Banner, Button, Card, TextField } from '@kit';
+import { Banner, Button, Card, Select, TextField } from '@kit';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BankSyncStatus, ImportResult } from '../../../../application/ports/in';
 import type { TanChallenge } from '../../../../application/ports/out';
@@ -36,6 +36,8 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
   const [status, setStatus] = useState<BankSyncStatus>();
   const [step, setStep] = useState<Step>({ kind: 'closed' });
   const [version, setVersion] = useState(0);
+  /** Days of history to read; undefined continues from the last booking. */
+  const [daysBack, setDaysBack] = useState<number>();
 
   const refresh = useCallback(async () => {
     if (!connector) return undefined;
@@ -53,6 +55,7 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
 
   const open = useCallback(() => {
     void refresh().catch(() => {});
+    setDaysBack(undefined);
     setStep({ kind: 'prompt' });
   }, [refresh]);
 
@@ -87,6 +90,7 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
             }),
           ),
         (message) => setStep({ kind: 'running', message }),
+        daysBack,
       );
       setStep({ kind: 'done', result });
       setVersion((v) => v + 1);
@@ -109,7 +113,7 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
         >
           <div className="modal" role="dialog" aria-modal="true" aria-label={`Pull from ${connector.displayName}`}>
             <Card title={`Pull from ${connector.displayName}`}>
-              <Body step={step} status={status} name={connector.displayName} onPull={() => setStep({ kind: 'login' })} onIgnore={ignore} onClose={close} onSubmit={start} />
+              <Body step={step} status={status} name={connector.displayName} daysBack={daysBack} onDaysBack={setDaysBack} onPull={() => setStep({ kind: 'login' })} onIgnore={ignore} onClose={close} onSubmit={start} />
             </Card>
           </div>
         </div>
@@ -129,6 +133,8 @@ const Body = ({
   step,
   status,
   name,
+  daysBack,
+  onDaysBack,
   onPull,
   onIgnore,
   onClose,
@@ -137,6 +143,8 @@ const Body = ({
   step: Step;
   status?: BankSyncStatus;
   name: string;
+  daysBack?: number;
+  onDaysBack: (days: number | undefined) => void;
   onPull: () => void;
   onIgnore: () => void;
   onClose: () => void;
@@ -147,6 +155,17 @@ const Body = ({
       return (
         <>
           <p>{age(status, name)}</p>
+          <Select
+            label="How far back"
+            value={String(daysBack ?? '')}
+            onChange={(v) => onDaysBack(v ? Number(v) : undefined)}
+            options={[
+              { value: '', label: status?.ageDays === null ? 'Default (12 months)' : 'Since the last booking' },
+              { value: '365', label: '12 months' },
+              { value: '730', label: '24 months' },
+              { value: '1095', label: '36 months' },
+            ]}
+          />
           <div className="row end">
             <Button variant="text" onClick={onIgnore}>Ignore</Button>
             <Button onClick={onPull}>Pull now</Button>

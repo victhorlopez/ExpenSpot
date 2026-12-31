@@ -33,11 +33,11 @@ export const isStale = (state: BankSyncState | undefined, now: Date): boolean =>
   return days === null || days >= STALE_AFTER_DAYS;
 };
 
-/** Earliest booking date (inclusive) a pull should fetch. */
-export const pullWindowStart = (state: BankSyncState | undefined, now: Date): string =>
-  state?.lastBookingDate
+/** Earliest booking date (inclusive) a pull should fetch; daysBack overrides the last-booking rule. */
+export const pullWindowStart = (state: BankSyncState | undefined, now: Date, daysBack?: number): string =>
+  state?.lastBookingDate && daysBack === undefined
     ? addDays(state.lastBookingDate, -OVERLAP_DAYS)
-    : addDays(isoDate(now), -FIRST_PULL_DAYS);
+    : addDays(isoDate(now), -(daysBack ?? FIRST_PULL_DAYS));
 
 /**
  * What a transaction is "about": the counterparty if known, else the description,

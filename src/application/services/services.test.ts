@@ -426,6 +426,16 @@ describe('BankImportService', () => {
     expect(await svc.status('fake')).toMatchObject({ ageDays: 0, stale: false });
   });
 
+  it('re-reads older history on request without duplicating known bookings', async () => {
+    const seen: BankImportInput[] = [];
+    const { svc, sync } = setup(fake(seen));
+    await svc.pull('fake', creds, noTan);
+    const again = await svc.pull('fake', creds, noTan, undefined, 730);
+    expect(seen[1]).toMatchObject({ earliest: '2024-12-29' });
+    expect(again.imported).toBe(0);
+    expect((await sync.list())[0].lastBookingDate).toBe('2026-12-02');
+  });
+
   it('runs only one pull at a time and records nothing when a pull fails', async () => {
     let release!: () => void;
     const slow: BankConnector = { ...fake(), fetchTransactions: () => new Promise((r) => (release = () => r(txs))) };

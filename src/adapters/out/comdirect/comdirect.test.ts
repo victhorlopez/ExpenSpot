@@ -82,6 +82,7 @@ describe('ComdirectConnector', () => {
     const txCalls = api.calls.filter((c) => c.path.includes('/transactions'));
     expect(txCalls).toHaveLength(2); // never asked for the third page
     expect(txCalls.every((c) => c.headers.Authorization === 'Bearer tok2')).toBe(true);
+    expect(txCalls.every((c) => c.path.includes('min-bookingDate=2026-01-01'))).toBe(true);
     const patch = api.calls.find((c) => c.method === 'PATCH')!;
     expect(patch.headers['x-once-authentication-info']).toBe('{"id":"C1"}');
     expect(patch.headers['x-once-authentication']).toBeUndefined();
