@@ -1,10 +1,11 @@
-import { IconButton, LinkButton, Select, SpacerRow, Table, TBody, Td, TFoot, Th, THead, Tr, type Option } from '@kit';
+import { ExpandableText, Icon, IconBadge, IconButton, LinkButton, type Option, Select, SpacerRow, Table, TBody, Td, TFoot, Th, THead, Tr } from '@kit';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Category } from '../../../../domain/category';
 import type { Expense } from '../../../../domain/expense';
 import type { ReceiptLineRecord } from '../../../../domain/receipt';
-import { categoryName } from '../common/colors';
+import { categoryIcon } from '../common/categoryIcons';
+import { categoryColor, categoryName } from '../common/colors';
 import { eur } from '../common/format';
 
 export type SortKey = 'date' | 'amount';
@@ -24,6 +25,7 @@ type Row =
 type Props = {
   expenses: readonly Expense[];
   lines: readonly ReceiptLineRecord[];
+  categories: readonly Category[];
   categoryOptions: readonly Option[];
   productCategories: readonly Category[];
   sort: Sort;
@@ -37,7 +39,7 @@ type Props = {
 
 /** Only the rows near the visible part of the page are in the DOM; spacer rows stand in for the others. */
 export const TransactionsTable = ({
-  expenses, lines, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, footer, totalCents,
+  expenses, lines, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, footer, totalCents,
 }: Props) => {
   const [open, setOpen] = useState<string | null>(null);
 
@@ -80,7 +82,7 @@ export const TransactionsTable = ({
   const before = visible.length ? visible[0].start - top : 0;
   const after = visible.length ? virtualizer.getTotalSize() - (visible[visible.length - 1].end - top) : 0;
 
-  const arrow = (key: SortKey) => (sort.key === key ? (sort.desc ? ' ↓' : ' ↑') : '');
+  const arrow = (key: SortKey) => sort.key === key && <> <Icon name={sort.desc ? 'down' : 'up'} /></>;
 
   return (
     <div className="table-scroll tx-table" ref={wrapper}>
@@ -107,6 +109,7 @@ export const TransactionsTable = ({
                 expense={expense}
                 itemCount={linesOf.get(expense.id)?.length ?? 0}
                 open={open === expense.id}
+                categories={categories}
                 categoryOptions={categoryOptions}
                 onToggle={setOpen}
                 onClassify={onClassify}
@@ -130,30 +133,30 @@ export const TransactionsTable = ({
 type Measured = { index: number; rowRef: Ref<HTMLTableRowElement> };
 
 const ExpenseRow = memo(({
-  expense: e, itemCount, open, categoryOptions, onToggle, onClassify, onCreateRule, index, rowRef,
+  expense: e, itemCount, open, categories, categoryOptions, onToggle, onClassify, onCreateRule, index, rowRef,
 }: Measured & {
   expense: Expense;
   itemCount: number;
   open: boolean;
+  categories: readonly Category[];
   categoryOptions: readonly Option[];
   onToggle: (id: string | null) => void;
   onClassify: Props['onClassify'];
   onCreateRule: Props['onCreateRule'];
 }) => (
   <Tr index={index} rowRef={rowRef}>
-    <Td>{e.date}</Td>
+    <Td muted>{e.date}</Td>
     <Td>
-      <button
-        type="button"
-        className="desc-toggle"
-        title={e.description}
-        aria-expanded={open}
-        onClick={() => onToggle(open ? null : e.id)}
-      >
-        {showsMerchant(e) && <span className="desc-merchant">{e.merchant}</span>}
-        <span className="desc-text">{e.description}</span>
-        {itemCount > 0 && <span className="desc-items">{open ? '▾' : '▸'} {itemCount} items</span>}
-      </button>
+      <div className="tx-desc">
+        <IconBadge icon={categoryIcon(e.categoryId)} color={categoryColor(categories, e.categoryId)} />
+        <ExpandableText
+          lead={showsMerchant(e) ? e.merchant : undefined}
+          text={e.description}
+          note={itemCount > 0 ? `${itemCount} items` : undefined}
+          open={open}
+          onToggle={() => onToggle(open ? null : e.id)}
+        />
+      </div>
     </Td>
     <Td>
       <div className="row">
@@ -164,7 +167,7 @@ const ExpenseRow = memo(({
           options={categoryOptions}
           onChange={(v) => onClassify(e.id, v)}
         />
-        <IconButton label="Create a rule from this transaction" onClick={() => onCreateRule(e)}>⚙</IconButton>
+        <IconButton icon="wand" label="Create a rule from this transaction" onClick={() => onCreateRule(e)} />
       </div>
     </Td>
     <Td numeric tone={e.amount.cents < 0 ? 'out' : 'in'}>{eur(e.amount.cents)}</Td>

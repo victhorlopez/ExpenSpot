@@ -17,7 +17,7 @@ export const PeriodPicker = ({ value, onChange }: { value: Period; onChange: (p:
   return (
     <div className="period-picker" role="group" aria-label="Period">
       <div className="stepper">
-        <IconButton label="One month back" onClick={() => shift(-1)}>‹</IconButton>
+        <IconButton icon="chevron-left" label="One month back" onClick={() => shift(-1)} />
         <MonthRangePicker
           from={value.from}
           to={value.to}
@@ -28,7 +28,7 @@ export const PeriodPicker = ({ value, onChange }: { value: Period; onChange: (p:
           onPreset={(v) => onChange(presetPeriod(v as PeriodPreset, today))}
           onReset={() => onChange(period(today))}
         />
-        <IconButton label="One month forward" disabled={value.to >= today} onClick={() => shift(1)}>›</IconButton>
+        <IconButton icon="chevron-right" label="One month forward" disabled={value.to >= today} onClick={() => shift(1)} />
       </div>
     </div>
   );

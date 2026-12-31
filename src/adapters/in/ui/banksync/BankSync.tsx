@@ -2,7 +2,7 @@
 // (once per browser session) and from the "Pull from comdirect" button.
 // Login fields are plain form fields with standard names so Bitwarden (or any
 // password manager) can fill them; nothing typed here is stored.
-import { Banner, Button, Card, Select, TextField } from '@kit';
+import { Banner, Button, Modal, Select, Text, TextField } from '@kit';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BankSyncStatus, ImportResult } from '../../../../application/ports/in';
 import type { TanChallenge } from '../../../../application/ports/out';
@@ -107,16 +107,9 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
     <Ctx.Provider value={value}>
       {children}
       {connector && step.kind !== 'closed' && (
-        <div
-          className="modal-backdrop"
-          onKeyDown={(e) => e.key === 'Escape' && !busy && close()}
-        >
-          <div className="modal" role="dialog" aria-modal="true" aria-label={`Pull from ${connector.displayName}`}>
-            <Card title={`Pull from ${connector.displayName}`}>
-              <Body step={step} status={status} name={connector.displayName} daysBack={daysBack} onDaysBack={setDaysBack} onPull={() => setStep({ kind: 'login' })} onIgnore={ignore} onClose={close} onSubmit={start} />
-            </Card>
-          </div>
-        </div>
+        <Modal title={`Pull from ${connector.displayName}`} onEscape={busy ? undefined : close}>
+          <Body step={step} status={status} name={connector.displayName} daysBack={daysBack} onDaysBack={setDaysBack} onPull={() => setStep({ kind: 'login' })} onIgnore={ignore} onClose={close} onSubmit={start} />
+        </Modal>
       )}
     </Ctx.Provider>
   );
@@ -175,7 +168,7 @@ const Body = ({
     case 'login':
       return <LoginForm onSubmit={onSubmit} onCancel={onClose} />;
     case 'running':
-      return <p className="muted" role="status">{step.message}</p>;
+      return <Text as="p" muted role="status">{step.message}</Text>;
     case 'tan':
       return <TanStep step={step} />;
     case 'done':
@@ -215,14 +208,14 @@ const LoginForm = ({ onSubmit, onCancel }: { onSubmit: (f: HTMLFormElement) => v
       <TextField label="Zugangsnummer" id="username" name="username" autoComplete="username" required width="full" />
       <TextField label="PIN" id="password" name="password" type="password" autoComplete="current-password" required width="full" />
       <details>
-        <summary className="muted small">client_id / client_secret (leave empty if stored in the relay)</summary>
+        <summary><Text muted small>client_id / client_secret (leave empty if stored in the relay)</Text></summary>
         <TextField label="client_id" id="client_id" name="client_id" autoComplete="off" width="full" />
         <TextField label="client_secret" id="client_secret" name="client_secret" type="password" autoComplete="off" width="full" />
       </details>
-      <p className="muted small">
+      <Text as="p" muted small>
         Zugangsnummer and PIN are used only for this pull and never stored. An empty client_id / client_secret is
         filled in by your relay script from its Script Properties.
-      </p>
+      </Text>
       <div className="row end">
         <Button variant="text" type="button" onClick={onCancel}>Cancel</Button>
         <Button type="submit">Log in</Button>

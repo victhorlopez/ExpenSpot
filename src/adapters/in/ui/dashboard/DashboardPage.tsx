@@ -1,4 +1,4 @@
-import { Banner, Button, Card } from '@kit';
+import { Banner, Button, Card, EmptyState, Icon, PageTitle, Text } from '@kit';
 import { Link } from 'react-router';
 import type { DashboardModel } from '../../../../application/ports/in';
 import { PeriodPicker } from '../common/PeriodPicker';
@@ -38,7 +38,7 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{model?.source.title ?? analytics.sources().find((s) => s.id === sourceId)?.title}</h1>
+        <PageTitle>{model?.source.title ?? analytics.sources().find((s) => s.id === sourceId)?.title}</PageTitle>
         <PeriodPicker value={p} onChange={setP} />
       </div>
 
@@ -48,19 +48,21 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
           <Button variant="text" size="sm" onClick={retry}>Retry</Button>
         </Banner>
       )}
-      {!model && state.status === 'loading' && <Card><span className="muted">Loading…</span></Card>}
+      {!model && state.status === 'loading' && <Card><Text muted>Loading…</Text></Card>}
 
-      {model && !model.hasAnyData && <EmptyState sourceId={sourceId} />}
+      {model && !model.hasAnyData && <NoData sourceId={sourceId} />}
 
       {model && model.hasAnyData && (
         <div className={`dashboard ${state.status === 'loading' ? 'is-loading' : ''}`} aria-busy={state.status === 'loading'}>
           <KpiTiles model={model} />
           {model.kpis.itemCount === 0 ? (
-            <Card><span className="muted">Nothing recorded in this period.</span></Card>
+            <Card><Text muted>Nothing recorded in this period.</Text></Card>
           ) : (
             <>
-              <CategoryBreakdown model={model} hrefFor={drill ? drillHref : undefined} />
-              <TrendChart model={model} />
+              <div className="grid-2">
+                <TrendChart model={model} />
+                <CategoryBreakdown model={model} hrefFor={drill ? drillHref : undefined} />
+              </div>
               <div className="grid-2">
                 <RankedList
                   title={model.source.itemNoun === 'product' ? 'Top products' : 'Biggest items'}
@@ -78,9 +80,11 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
                 )}
               </div>
               {drill && (
-                <p>
-                  <Link to={drillHref()!}>{drill.label} →</Link>
-                </p>
+                <div className="row">
+                  <Button asChild variant="outlined">
+                    <Link to={drillHref()!}>{drill.label} <Icon name="chevron-right" /></Link>
+                  </Button>
+                </div>
               )}
             </>
           )}
@@ -90,22 +94,21 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
   );
 };
 
-const EmptyState = ({ sourceId }: { sourceId: string }) => {
+const NoData = ({ sourceId }: { sourceId: string }) => {
   const shopping = sourceId === 'shopping';
   return (
-    <Card>
-      <div className="empty">
-        <h2>{shopping ? 'No tickets scanned yet' : 'No expenses yet'}</h2>
-        <p className="muted">
-          {shopping
-            ? 'Scan a supermarket ticket to see what you spend on groceries, product by product.'
-            : 'Add your first expense to get started.'}
-        </p>
+    <EmptyState
+      title={shopping ? 'No tickets scanned yet' : 'No expenses yet'}
+      action={
         <Button asChild>
           <Link to={shopping ? '/shopping/scan' : '/transactions'}>{shopping ? 'Scan a ticket' : 'Add an expense'}</Link>
         </Button>
-      </div>
-    </Card>
+      }
+    >
+      {shopping
+        ? 'Scan a supermarket ticket to see what you spend on groceries, product by product.'
+        : 'Add your first expense to get started.'}
+    </EmptyState>
   );
 };
 

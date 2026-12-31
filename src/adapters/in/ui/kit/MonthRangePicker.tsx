@@ -1,7 +1,7 @@
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useState } from 'react';
 import { Button, IconButton, type Option } from './components';
+import { Icon } from './Icon';
 import { cn } from './lib/utils';
 
 const monthName = (key: string, month: 'short' | 'long') =>
@@ -62,22 +62,22 @@ export const MonthRangePicker = ({
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
         aria-label={`Period: ${label}`}
-        className="inline-flex h-10 min-w-44 cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="inline-flex h-10 min-w-44 cursor-pointer items-center justify-between gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {label}
-        <ChevronDown aria-hidden className="size-4 opacity-50" />
+        <Icon name="chevron-down" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           sideOffset={4}
           collisionPadding={12}
           aria-label="Choose months"
-          className="z-50 grid w-72 gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-md outline-none"
+          className="z-50 grid w-72 gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-raised outline-none"
         >
           <div className="flex items-center justify-between">
-            <IconButton label="Previous year" onClick={() => setYear(year - 1)}><ChevronLeft /></IconButton>
+            <IconButton icon="chevron-left" label="Previous year" onClick={() => setYear(year - 1)} />
             <span className="text-sm font-semibold">{year}</span>
-            <IconButton label="Next year" disabled={year >= Number(max.slice(0, 4))} onClick={() => setYear(year + 1)}><ChevronRight /></IconButton>
+            <IconButton icon="chevron-right" label="Next year" disabled={year >= Number(max.slice(0, 4))} onClick={() => setYear(year + 1)} />
           </div>
           <div className="grid grid-cols-3 gap-1">
             {Array.from({ length: 12 }, (_, i) => {

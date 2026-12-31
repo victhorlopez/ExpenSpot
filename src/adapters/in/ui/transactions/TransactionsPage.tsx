@@ -1,4 +1,4 @@
-import { Banner, Button, Card, Chip, FilterButton, LinkButton, Select, TextField } from '@kit';
+import { Banner, Button, Card, Chip, FilterButton, Icon, LinkButton, PageTitle, Select, Text, TextField } from '@kit';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { isIncome, type Expense } from '../../../../domain/expense';
@@ -112,10 +112,12 @@ export const TransactionsPage = () => {
     <div className="page">
       <div className={`tx-head ${showFilters ? 'filters-open' : ''}`}>
       <div className="page-head">
-        <h1>Transactions</h1>
+        <PageTitle>Transactions</PageTitle>
         <div className="row">
           {bankSync.available && (
-            <Button variant="tonal" onClick={bankSync.open}>Pull transactions</Button>
+            <div className="tx-pull">
+              <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> Pull transactions</Button>
+            </div>
           )}
           <PeriodPicker value={p} onChange={setP} />
         </div>
@@ -136,10 +138,10 @@ export const TransactionsPage = () => {
           options={[{ value: '', label: 'All categories' }, ...categoryOptions]}
         />
         <Select aria-label="Source" value={source} onChange={setSource} options={SOURCES} />
-        <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? 'Close' : '+ Category'}</Button>
+        <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? 'Close' : <><Icon name="add" /> Category</>}</Button>
         </div>
         <div className="tx-add">
-          <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : '+ Add expense'}</Button>
+          <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : <><Icon name="add" /> Add expense</>}</Button>
         </div>
       </div>
       </div>
@@ -147,7 +149,7 @@ export const TransactionsPage = () => {
       {only && (
         <div className="item-filter">
           <Chip>
-            <span className="item-filter-name" title={only}>Showing only {only}</span>
+            <Text lines={1} title={only}>Showing only {only}</Text>
             <LinkButton onClick={showAll}>Show all</LinkButton>
           </Chip>
         </div>
@@ -157,16 +159,17 @@ export const TransactionsPage = () => {
 
       {state.status === 'error' && <Banner tone="error">Could not load transactions: {state.error.message}</Banner>}
       {saveError && <Banner tone="error">Could not save the category: {saveError}</Banner>}
-      {!data && <Card><span className="muted">Loading…</span></Card>}
+      {!data && <Card><Text muted>Loading…</Text></Card>}
 
       {data && (
         <Card>
           {rows.length === 0 ? (
-            <span className="muted">No transactions match these filters.</span>
+            <Text muted>No transactions match these filters.</Text>
           ) : (
             <TransactionsTable
               expenses={rows}
               lines={data.lines}
+              categories={data.categories}
               categoryOptions={categoryOptions}
               productCategories={data.productCategories}
               sort={sort}

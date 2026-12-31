@@ -1,10 +1,8 @@
 /**
- * ExpenSpot UI kit: the only components pages may use for controls and surfaces.
- * The API is ours and library-neutral (no Tailwind classes or Radix types leak
+ * ExpenSpot UI kit: text, controls and surfaces. The API is ours and library-neutral (no Tailwind classes or Radix types leak
  * out), so swapping shadcn/Tailwind for something else means rewriting this
  * file, not the pages.
  */
-import { Funnel } from 'lucide-react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Alert as ShAlert } from './shadcn/alert';
 import { Badge } from './shadcn/badge';
@@ -23,9 +21,50 @@ import {
   TableRow,
 } from './shadcn/table';
 import { ToggleGroup, ToggleGroupItem } from './shadcn/toggle-group';
+import { Icon, type IconName } from './Icon';
 import { cn } from './lib/utils';
 
-/* ---------- Buttons (Material 3 variants) ---------- */
+/* ---------- Text ---------- */
+
+export const PageTitle = ({ children }: { children: ReactNode }) => (
+  <h1 className="text-2xl font-bold tracking-tight md:text-[2rem] md:leading-tight">{children}</h1>
+);
+
+/** Text that differs from the default: quieter, smaller, or cut short. */
+export const Text = ({
+  as: As = 'span',
+  muted,
+  small,
+  lines,
+  ...props
+}: Omit<ComponentProps<'span'>, 'className' | 'style' | 'ref'> & {
+  as?: 'span' | 'p' | 'div';
+  muted?: boolean;
+  small?: boolean;
+  /** Longest it may get: one line, or two within a readable width. Give the full text as `title`. */
+  lines?: 1 | 2;
+}) => (
+  <As
+    className={cn(
+      muted && 'font-normal text-muted-foreground',
+      small && 'text-[0.8rem]',
+      lines === 1 && 'min-w-0 truncate',
+      lines === 2 && 'line-clamp-2 max-w-md [overflow-wrap:anywhere] whitespace-normal',
+    )}
+    {...props}
+  />
+);
+
+export const ErrorText = (props: Omit<ComponentProps<'span'>, 'className' | 'style'>) => (
+  <span className="text-sm text-danger" {...props} />
+);
+
+/** Unformatted text as it came from elsewhere. */
+export const RawText = ({ children }: { children: ReactNode }) => (
+  <pre className="max-h-72 overflow-auto rounded-lg bg-muted p-3 text-[0.8rem] whitespace-pre-wrap">{children}</pre>
+);
+
+/* ---------- Buttons ---------- */
 
 export type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text';
 
@@ -42,20 +81,33 @@ export const Button = ({ variant = 'filled', size = 'md', ...props }: ButtonProp
   <ShButton
     variant={VARIANT[variant]}
     size={size === 'sm' ? 'sm' : 'default'}
-    className={cn('rounded-full px-5 font-medium tracking-[0.01em]', variant === 'text' && 'px-3 text-primary')}
+    className={cn(
+      'rounded-full px-5 no-underline has-[>svg]:px-4',
+      size === 'md' && 'h-10',
+      variant === 'filled' && 'font-semibold text-primary-foreground shadow-accent',
+      variant === 'tonal' && 'text-secondary-foreground',
+      variant === 'outlined' && 'bg-card text-foreground dark:border-border dark:bg-card',
+      variant === 'text' && 'px-3 text-primary hover:text-primary has-[>svg]:px-3',
+    )}
     {...props}
   />
 );
 
-export const IconButton = ({ label, ...props }: Omit<ButtonProps, 'variant' | 'size' | 'aria-label'> & { label: string }) => (
-  <ShButton variant="ghost" size="icon-sm" className="rounded-full" aria-label={label} title={label} {...props} />
+export const IconButton = ({
+  icon,
+  label,
+  ...props
+}: Omit<ButtonProps, 'variant' | 'size' | 'aria-label' | 'asChild' | 'children'> & { icon: IconName; label: string }) => (
+  <ShButton variant="ghost" size="icon-sm" className="rounded-full text-[length:inherit]" aria-label={label} title={label} {...props}>
+    <Icon name={icon} />
+  </ShButton>
 );
 
 /** A text-only button that reads like a link (table headers, "show more"). */
 export const LinkButton = (props: Omit<ComponentProps<'button'>, 'className' | 'style'>) => (
   <button
     type="button"
-    className="cursor-pointer text-left text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
+    className="cursor-pointer text-left text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
     {...props}
   />
 );
@@ -63,9 +115,43 @@ export const LinkButton = (props: Omit<ComponentProps<'button'>, 'className' | '
 /** Opens and closes a filter panel; shows how many filters are active. */
 export const FilterButton = ({ open, count, onClick }: { open: boolean; count: number; onClick: () => void }) => (
   <Button variant={open || count > 0 ? 'tonal' : 'outlined'} aria-expanded={open} onClick={onClick}>
-    <Funnel aria-hidden />
+    <Icon name="filter" />
     Filters{count > 0 && ` (${count})`}
   </Button>
+);
+
+/** A row's text: cut short until pressed, then shown in full. */
+export const ExpandableText = ({
+  lead,
+  text,
+  note,
+  open,
+  onToggle,
+}: {
+  /** Shown above the text, more prominently. */
+  lead?: string;
+  text: string;
+  /** What else opening shows, e.g. "3 items". */
+  note?: string;
+  open: boolean;
+  onToggle: () => void;
+}) => (
+  <button
+    type="button"
+    title={text}
+    aria-expanded={open}
+    onClick={onToggle}
+    className="block w-full min-w-0 cursor-pointer rounded-sm text-left [overflow-wrap:anywhere] whitespace-normal outline-ring focus-visible:outline-2 md:max-w-md"
+  >
+    {lead && <span className={cn('block font-medium', !open && 'max-md:line-clamp-1')}>{lead}</span>}
+    <span className={cn('block', lead && 'text-muted-foreground', !open && 'line-clamp-2 max-md:line-clamp-1')}>{text}</span>
+    {note && (
+      <span className="flex items-center gap-1 text-[0.8rem] text-primary">
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+        {note}
+      </span>
+    )}
+  </button>
 );
 
 /* ---------- Surfaces ---------- */
@@ -85,16 +171,14 @@ export const Card = ({
 }) => (
   <ShCard
     className={cn(
-      'min-w-0 gap-4 rounded-2xl py-0',
-      variant === 'filled'
-        ? 'border-outline-variant/50 bg-card shadow-[var(--elevation-1)]'
-        : 'bg-transparent shadow-none',
-      padded && 'p-5',
+      'min-w-0 gap-4 rounded-card py-0',
+      variant === 'filled' ? 'bg-card shadow-card' : 'bg-transparent shadow-none',
+      padded && 'p-5 md:p-6',
     )}
   >
     {(title || actions) && (
       <div className="flex items-center justify-between gap-3">
-        {title && <h2 className="text-[0.95rem] font-semibold tracking-tight">{title}</h2>}
+        {title && <h2 className="text-base font-semibold tracking-tight">{title}</h2>}
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
     )}
@@ -107,8 +191,8 @@ export const Banner = ({ tone = 'info', children }: { tone?: 'info' | 'warning' 
     role={tone === 'error' ? 'alert' : 'status'}
     className={cn(
       'rounded-xl border-0',
-      tone === 'error' && 'bg-error-container text-on-error-container',
-      tone === 'warning' && 'bg-warning-container text-on-warning-container',
+      tone === 'error' && 'bg-danger-soft text-on-danger-soft',
+      tone === 'warning' && 'bg-warning-soft text-on-warning-soft',
       tone === 'info' && 'bg-secondary text-secondary-foreground',
     )}
   >
@@ -116,8 +200,30 @@ export const Banner = ({ tone = 'info', children }: { tone?: 'info' | 'warning' 
   </ShAlert>
 );
 
+/** Asks for something before the rest of the app can be used. */
+export const Modal = ({ title, onEscape, children }: { title: string; onEscape?: () => void; children: ReactNode }) => (
+  <div
+    className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-scrim p-4"
+    onKeyDown={(e) => e.key === 'Escape' && onEscape?.()}
+  >
+    <div className="w-full max-w-md" role="dialog" aria-modal="true" aria-label={title}>
+      <Card title={title}>{children}</Card>
+    </div>
+  </div>
+);
+
+export const EmptyState = ({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) => (
+  <Card>
+    <div className="grid justify-items-center gap-3 py-8 text-center">
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      <p className="text-muted-foreground">{children}</p>
+      {action}
+    </div>
+  </Card>
+);
+
 export const Chip = ({ children }: { children: ReactNode }) => (
-  <Badge variant="outline" className="rounded-lg px-3 py-1 text-sm font-normal">{children}</Badge>
+  <Badge variant="outline" className="rounded-full bg-card px-3 py-1 text-sm font-normal">{children}</Badge>
 );
 
 /* ---------- Form controls ---------- */
@@ -133,7 +239,7 @@ const WIDTH = { auto: 'w-auto', full: 'w-full', narrow: 'w-16', amount: 'w-28' }
 export const TextField = ({ label, width = 'auto', align = 'left', ...props }: TextFieldProps) => {
   const input = (
     <Input
-      className={cn('h-10 bg-transparent', WIDTH[width], align === 'right' && 'text-right tabular-nums')}
+      className={cn('h-10 rounded-full bg-card dark:bg-card', width === 'narrow' ? 'px-3' : 'px-4', WIDTH[width], align === 'right' && 'text-right tabular-nums')}
       {...props}
     />
   );
@@ -178,7 +284,7 @@ export const Select = ({
       value={value === '' ? (hasEmptyOption ? EMPTY : '') : value}
       onValueChange={(v) => onChange(v === EMPTY ? '' : v)}
     >
-      <SelectTrigger size={size === 'sm' ? 'sm' : 'default'} aria-label={ariaLabel ?? label} className={cn(size === 'md' && 'h-10', 'min-w-36')}>
+      <SelectTrigger size={size === 'sm' ? 'sm' : 'default'} aria-label={ariaLabel ?? label} className={cn('rounded-full bg-card dark:bg-card', label ? 'w-full min-w-0' : 'min-w-36', size === 'md' && 'px-4 data-[size=default]:h-10')}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent position="popper">
@@ -190,7 +296,7 @@ export const Select = ({
   );
   if (!label) return control;
   return (
-    <div className="grid gap-1 text-sm text-muted-foreground">
+    <div className="grid min-w-0 gap-1 text-sm text-muted-foreground">
       <span>{label}</span>
       {control}
     </div>
@@ -204,7 +310,7 @@ export const Checkbox = ({ checked, onChange, label }: { checked: boolean; onCha
   </label>
 );
 
-/** Material 3 segmented button: one choice out of a few. */
+/** One choice out of a few. */
 export const SegmentedButtons = ({
   value,
   onChange,
@@ -228,7 +334,7 @@ export const SegmentedButtons = ({
       <ToggleGroupItem
         key={o.value}
         value={o.value}
-        className="h-10 px-4 first:rounded-l-full last:rounded-r-full data-[state=on]:bg-secondary data-[state=on]:text-secondary-foreground"
+        className="h-10 px-4 data-[spacing=0]:first:rounded-l-full data-[spacing=0]:last:rounded-r-full data-[state=on]:bg-secondary data-[state=on]:text-secondary-foreground"
       >
         {o.label}
       </ToggleGroupItem>
@@ -256,7 +362,7 @@ export const Tr = ({
   index?: number;
   rowRef?: Ref<HTMLTableRowElement>;
 }) => (
-  <TableRow ref={rowRef} data-index={index} className={cn(tone === 'sub' && 'bg-muted/40 text-sm', tone === 'highlight' && 'bg-warning-container/60')}>
+  <TableRow ref={rowRef} data-index={index} className={cn(tone === 'sub' && 'bg-muted/40 text-sm', tone === 'highlight' && 'bg-warning-soft/60')}>
     {children}
   </TableRow>
 );
@@ -272,7 +378,7 @@ export const SpacerRow = ({ height, colSpan }: { height: number; colSpan: number
 type CellProps = { children?: ReactNode; numeric?: boolean; muted?: boolean; colSpan?: number; tone?: 'in' | 'out' };
 
 const cellClass = ({ numeric, muted, tone }: CellProps) =>
-  cn(numeric && 'text-right tabular-nums', muted && 'text-muted-foreground', tone && `amount-${tone}`);
+  cn(numeric && 'text-right tabular-nums', muted && 'text-muted-foreground', tone === 'in' && 'text-good', tone === 'out' && 'text-danger');
 
 export const Th = ({ children, numeric }: CellProps) => (
   <TableHead className={cn('text-muted-foreground', numeric && 'text-right')}>{children}</TableHead>

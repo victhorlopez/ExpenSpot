@@ -1,9 +1,10 @@
-import { Banner, Button, Card, IconButton, Select, Table, TBody, Td, TextField, Th, THead, Tr } from '@kit';
+import { Banner, Button, Card, Icon, IconButton, LimitList, type MeterTone, PageTitle, Select, Text, TextField } from '@kit';
 import { useState, type FormEvent } from 'react';
 import type { AlertLevel, AlertPeriod, AlertStatus } from '../../../../domain/categoryAlerts';
 import { UNCATEGORIZED_ID, type Category } from '../../../../domain/category';
 import { parseAmountToCents } from '../../../../domain/money';
-import { categoryName } from '../common/colors';
+import { categoryIcon } from '../common/categoryIcons';
+import { categoryColor, categoryName } from '../common/colors';
 import { dayLabel, eur } from '../common/format';
 import { useAsync } from '../common/useAsync';
 import { useServices } from '../ServicesContext';
@@ -14,11 +15,7 @@ const PERIODS: { value: AlertPeriod; label: string }[] = [
   { value: 'week', label: 'Per week' },
 ];
 const LEVEL_LABEL: Record<AlertLevel, string> = { ok: 'On track', warning: 'Close to limit', exceeded: 'Over limit' };
-const LEVEL_COLOR: Record<AlertLevel, string> = {
-  ok: 'var(--md-sys-color-primary)',
-  warning: 'var(--md-sys-color-tertiary, #b26a00)',
-  exceeded: 'var(--md-sys-color-error)',
-};
+const LEVEL_TONE: Record<AlertLevel, MeterTone> = { ok: 'ok', warning: 'warning', exceeded: 'danger' };
 
 export const AlertsPage = () => {
   const { alerts, expenses } = useServices();
@@ -32,6 +29,11 @@ export const AlertsPage = () => {
   const data = state.data;
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AlertStatus | null>(null);
+  const [adding, setAdding] = useState(false);
+  const closeForm = () => {
+    setEditing(null);
+    setAdding(false);
+  };
 
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -45,79 +47,72 @@ export const AlertsPage = () => {
     }
   };
 
-  const triggered = data?.status.filter((s) => s.level !== 'ok') ?? [];
+  // Closest to its limit first.
+  const list = [...(data?.status ?? [])].sort((a, b) => b.fraction - a.fraction);
+  const showForm = adding || !!editing;
 
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Category alerts</h1>
+        <PageTitle>Category alerts</PageTitle>
+        <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => (showForm ? closeForm() : setAdding(true))}>
+          {showForm ? 'Close' : <><Icon name="add" /> Add alert</>}
+        </Button>
       </div>
-      <span className="muted">
+      <Text muted>
         Set a spending limit per category for each week or month. You are warned when spending reaches the warning
         threshold, and flagged once the limit is passed. Refunds in the category count against spending.
-      </span>
+      </Text>
 
       {state.status === 'error' && <Banner tone="error">Could not load alerts: {state.error.message}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
-      {!data && <Card><span className="muted">Loading…</span></Card>}
+      {!data && <Card><Text muted>Loading…</Text></Card>}
 
       {data && (
         <>
-          {triggered.map((s) => (
-            <Banner key={s.alert.id} tone={s.level === 'exceeded' ? 'error' : 'warning'}>
-              {categoryName(data.categories, s.alert.categoryId)}: {eur(s.spentCents)} of {eur(s.alert.limitCents)} this{' '}
-              {s.alert.period} ({Math.round(s.fraction * 100)}%)
-              {s.level === 'exceeded' ? ` — ${eur(s.spentCents - s.alert.limitCents)} over.` : '.'}
-            </Banner>
-          ))}
-
-          <AlertForm
-            key={editing?.alert.id ?? 'new'}
-            categories={data.categories}
-            editing={editing}
-            onCancel={() => setEditing(null)}
-            onSubmit={async (input) => {
-              if (await run(() => alerts.save(input))) setEditing(null);
-            }}
-          />
+          {showForm && (
+            <AlertForm
+              key={editing?.alert.id ?? 'new'}
+              categories={data.categories}
+              editing={editing}
+              onCancel={closeForm}
+              onSubmit={async (input) => {
+                if (await run(() => alerts.save(input))) closeForm();
+              }}
+            />
+          )}
 
           <Card title="Alerts">
-            {data.status.length === 0 ? (
-              <span className="muted">No alerts yet.</span>
+            {list.length === 0 ? (
+              <Text muted>No alerts yet.</Text>
             ) : (
-              <div className="table-scroll">
-                <Table>
-                  <THead>
-                    <Tr>
-                      <Th>Category</Th>
-                      <Th>Period</Th>
-                      <Th>Progress</Th>
-                      <Th numeric>Spent</Th>
-                      <Th numeric>Limit</Th>
-                      <Th>Status</Th>
-                      <Th />
-                    </Tr>
-                  </THead>
-                  <TBody>
-                    {data.status.map((s) => (
-                      <Tr key={s.alert.id} tone={s.level === 'ok' ? undefined : 'highlight'}>
-                        <Td>{categoryName(data.categories, s.alert.categoryId)}</Td>
-                        <Td muted>{dayLabel(s.from)} – {dayLabel(s.to)}</Td>
-                        <Td><Progress status={s} /></Td>
-                        <Td numeric>{eur(s.spentCents)}</Td>
-                        <Td numeric muted>{eur(s.alert.limitCents)}</Td>
-                        <Td>{LEVEL_LABEL[s.level]}</Td>
-                        <Td>
-                          <div className="row end">
-                            <IconButton label="Edit alert" onClick={() => setEditing(s)}>✎</IconButton>
-                            <IconButton label="Delete alert" onClick={() => run(() => alerts.remove(s.alert.id))}>✕</IconButton>
-                          </div>
-                        </Td>
-                      </Tr>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
+              <LimitList
+                items={list.map((s) => {
+                  const { id, categoryId, limitCents, warnAt, period } = s.alert;
+                  const left = limitCents - s.spentCents;
+                  return {
+                    key: id,
+                    icon: categoryIcon(categoryId),
+                    color: categoryColor(data.categories, categoryId),
+                    title: categoryName(data.categories, categoryId),
+                    meta: `This ${period} · ${dayLabel(s.from)} – ${dayLabel(s.to)}`,
+                    tone: LEVEL_TONE[s.level],
+                    status: LEVEL_LABEL[s.level],
+                    fraction: s.fraction,
+                    mark: { fraction: warnAt, label: `Warns at ${Math.round(warnAt * 100)}%` },
+                    used: eur(s.spentCents),
+                    limit: eur(limitCents),
+                    usage: `${Math.round(s.fraction * 100)}% used · warns at ${Math.round(warnAt * 100)}%`,
+                    remaining: left >= 0 ? `${eur(left)} left` : `${eur(-left)} over`,
+                    actions: (
+                      <>
+                        <IconButton icon="edit" label="Edit alert" onClick={() => setEditing(s)} />
+                        <IconButton icon="delete" label="Delete alert" onClick={() => run(() => alerts.remove(id))} />
+                      </>
+                    ),
+                  };
+                })}
+              />
             )}
           </Card>
         </>
@@ -125,30 +120,6 @@ export const AlertsPage = () => {
     </div>
   );
 };
-
-const Progress = ({ status: s }: { status: AlertStatus }) => (
-  <div
-    role="meter"
-    aria-valuemin={0}
-    aria-valuemax={100}
-    aria-valuenow={Math.round(s.fraction * 100)}
-    aria-label={`${Math.round(s.fraction * 100)}% of limit`}
-    style={{ position: 'relative', width: '8rem', height: '0.5rem', borderRadius: 999, background: 'var(--hover, #eee)' }}
-  >
-    <div
-      style={{
-        width: `${Math.min(100, s.fraction * 100)}%`,
-        height: '100%',
-        borderRadius: 999,
-        background: LEVEL_COLOR[s.level],
-      }}
-    />
-    <div
-      title="Warning threshold"
-      style={{ position: 'absolute', top: -2, bottom: -2, left: `${s.alert.warnAt * 100}%`, width: 2, background: 'currentColor', opacity: 0.4 }}
-    />
-  </div>
-);
 
 const AlertForm = ({
   categories,

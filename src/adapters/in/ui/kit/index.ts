@@ -1,5 +1,10 @@
-// Public surface of the UI kit. Import from '@kit' only; never from '@kit/shadcn/*'.
+// Public surface of the UI kit. Import from '@kit' only; never from a file inside it.
 import './kit.css';
 
+export * from './AppShell';
+export * from './charts';
 export * from './components';
+export * from './data';
+export { Icon, type IconName } from './Icon';
 export * from './MonthRangePicker';
+export { seriesColor, type SeriesColor } from './series';

@@ -1,4 +1,4 @@
-import { Banner, Button, Card, TextField } from '@kit';
+import { Banner, Button, Card, Text, TextField } from '@kit';
 import { useState, type FormEvent } from 'react';
 import { useServices } from '../ServicesContext';
 
@@ -39,7 +39,7 @@ export const CategoryForm = ({ onAdded }: { onAdded: () => void }) => {
         />
         <Button type="submit" disabled={busy}>Add category</Button>
       </form>
-      <span className="muted">Keywords are matched against descriptions to auto-classify new expenses.</span>
+      <Text muted>Keywords are matched against descriptions to auto-classify new expenses.</Text>
       {error && <Banner tone="error">{error}</Banner>}
     </Card>
   );

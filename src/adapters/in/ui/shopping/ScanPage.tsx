@@ -1,4 +1,4 @@
-import { Banner, Button, Card, IconButton, Select, Table, TBody, Td, TextField, TFoot, Th, THead, Tr } from '@kit';
+import { Banner, Button, Card, Icon, IconButton, PageTitle, RawText, Select, Table, TBody, Td, Text, TextField, TFoot, Th, THead, Tr } from '@kit';
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ReceiptParserUnavailableError } from '../../../../application/ports/out';
@@ -233,7 +233,7 @@ export const ScanPage = () => {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Scan a ticket</h1>
+        <PageTitle>Scan a ticket</PageTitle>
         <Link to="/shopping/receipts">Back to receipts</Link>
       </div>
 
@@ -267,18 +267,18 @@ export const ScanPage = () => {
         {scanning === 'ready' && preview && (
           <>
             <div className="preview">
-              <img src={preview} alt="Ticket photo" style={{ transform: `rotate(${turns * 90}deg)` }} />
+              <img src={preview} alt="Ticket photo" className={`turned-${turns}`} />
             </div>
             <div className="row">
-              <Button variant="outlined" onClick={() => setTurns((t) => (t + 3) % 4)} aria-label="Rotate left">⟲ Rotate</Button>
-              <Button variant="outlined" onClick={() => setTurns((t) => (t + 1) % 4)} aria-label="Rotate right">⟳ Rotate</Button>
+              <Button variant="outlined" onClick={() => setTurns((t) => (t + 3) % 4)} aria-label="Rotate left"><Icon name="rotate-left" /> Rotate</Button>
+              <Button variant="outlined" onClick={() => setTurns((t) => (t + 1) % 4)} aria-label="Rotate right"><Icon name="rotate-right" /> Rotate</Button>
               <Button disabled={reading} onClick={() => void read()}>
                 {reading ? 'Reading…' : parsed ? 'Read again' : 'Read ticket'}
               </Button>
             </div>
-            <p className="muted small">
+            <Text as="p" muted small>
               The photo is sent to Google Gemini to read the lines. If that fails, it is kept on this device to retry.
-            </p>
+            </Text>
           </>
         )}
       </Card>
@@ -320,13 +320,13 @@ export const ScanPage = () => {
                     <Td><TextField width="narrow" inputMode="numeric" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} aria-label="Quantity" /></Td>
                     <Td>
                       <TextField width="full" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} aria-label="Product" />
-                      {l.ocrText && <div className="muted small" title="As read from the ticket">{l.ocrText}</div>}
+                      {l.ocrText && <Text as="div" muted small title="As read from the ticket">{l.ocrText}</Text>}
                     </Td>
                     <Td>
                       <Select size="sm" aria-label="Category" value={l.productCategoryId} options={catOptions} onChange={(v) => update(l.key, { productCategoryId: v })} />
                     </Td>
                     <Td numeric><TextField width="amount" align="right" inputMode="decimal" value={l.amount} onChange={(e) => update(l.key, { amount: e.target.value })} aria-label="Amount" /></Td>
-                    <Td><IconButton label="Remove line" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>✕</IconButton></Td>
+                    <Td><IconButton icon="close" label="Remove line" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /></Td>
                   </Tr>
                 ))}
               </TBody>
@@ -338,7 +338,7 @@ export const ScanPage = () => {
                       size="sm"
                       onClick={() => setLines((ls) => [...ls, { key: Date.now(), description: '', amount: '', quantity: '', productCategoryId: OTHER_PRODUCT_ID }])}
                     >
-                      + Add line
+                      <Icon name="add" /> Add line
                     </Button>
                   </Td>
                   <Td numeric>{eur(sum)}</Td>
@@ -381,7 +381,7 @@ export const ScanPage = () => {
             </Button>
             <Button variant="text" onClick={() => setShowRaw((v) => !v)}>{showRaw ? 'Hide' : 'Show'} Gemini's answer</Button>
           </div>
-          {showRaw && <pre className="raw">{parsed.rawText || '(no text recognised)'}</pre>}
+          {showRaw && <RawText>{parsed.rawText || '(no text recognised)'}</RawText>}
         </Card>
       )}
     </div>

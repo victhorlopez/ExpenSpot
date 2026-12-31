@@ -1,110 +1,48 @@
 /*
- * The UI kit's only stylesheet. Tailwind and the Material 3 theme live here and
- * nowhere else. App code uses the kit components and the --md-sys-* tokens.
+ * Connects Tailwind and shadcn to the design values in theme.css. No design
+ * values here, and no Tailwind outside this folder.
  */
 /* source(none) + @source "./": Tailwind only scans this folder, so pages can't come to depend on it. */
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
-@import "@fontsource-variable/roboto";
+@import "./theme.css";
 
 @source "./";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
-/* Material 3 colour roles, generated from a blue seed (Material Theme Builder, "tonal spot"). */
+/* shadcn's variable names, mapped onto the theme. */
 :root {
-  --md-sys-color-primary: #415f91;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-container: #d6e3ff;
-  --md-sys-color-on-primary-container: #284777;
-  --md-sys-color-secondary-container: #dae2f9;
-  --md-sys-color-on-secondary-container: #3e4759;
-  --md-sys-color-error: #ba1a1a;
-  --md-sys-color-error-container: #ffdad6;
-  --md-sys-color-on-error-container: #93000a;
-  --md-sys-color-warning-container: #ffdea6;
-  --md-sys-color-on-warning-container: #5b4300;
-  --md-sys-color-surface: #f9f9ff;
-  --md-sys-color-on-surface: #191c20;
-  --md-sys-color-on-surface-variant: #44474e;
-  --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #f3f3fa;
-  --md-sys-color-surface-container: #ededf4;
-  --md-sys-color-surface-container-high: #e7e8ee;
-  --md-sys-color-outline: #74777f;
-  --md-sys-color-outline-variant: #c4c6d0;
-  --md-sys-color-good: #1b6d2f;
-  --md-sys-shape-corner-small: 8px;
-  --md-sys-shape-corner-medium: 12px;
-  --md-sys-shape-corner-large: 16px;
-  --md-sys-typescale-font: "Roboto Variable", system-ui, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --md-sys-color-primary: #aac7ff;
-    --md-sys-color-on-primary: #0a305f;
-    --md-sys-color-primary-container: #284777;
-    --md-sys-color-on-primary-container: #d6e3ff;
-    --md-sys-color-secondary-container: #3e4759;
-    --md-sys-color-on-secondary-container: #dae2f9;
-    --md-sys-color-error: #ffb4ab;
-    --md-sys-color-error-container: #93000a;
-    --md-sys-color-on-error-container: #ffdad6;
-    --md-sys-color-warning-container: #5b4300;
-    --md-sys-color-on-warning-container: #ffdea6;
-    --md-sys-color-surface: #111318;
-    --md-sys-color-on-surface: #e2e2e9;
-    --md-sys-color-on-surface-variant: #c4c6d0;
-    --md-sys-color-surface-container-lowest: #0c0e13;
-    --md-sys-color-surface-container-low: #191c20;
-    --md-sys-color-surface-container: #1d2024;
-    --md-sys-color-surface-container-high: #282a2f;
-    --md-sys-color-outline: #8e9099;
-    --md-sys-color-outline-variant: #44474e;
-    --md-sys-color-good: #8fd99b;
-  }
-}
-
-/* shadcn's variable names, mapped onto the Material roles. */
-:root {
-  --radius: var(--md-sys-shape-corner-medium);
-  --background: var(--md-sys-color-surface);
-  --foreground: var(--md-sys-color-on-surface);
-  --card: var(--md-sys-color-surface-container-low);
-  --card-foreground: var(--md-sys-color-on-surface);
-  --popover: var(--md-sys-color-surface-container);
-  --popover-foreground: var(--md-sys-color-on-surface);
-  --primary: var(--md-sys-color-primary);
-  --primary-foreground: var(--md-sys-color-on-primary);
-  --secondary: var(--md-sys-color-secondary-container);
-  --secondary-foreground: var(--md-sys-color-on-secondary-container);
-  --muted: var(--md-sys-color-surface-container-high);
-  --muted-foreground: var(--md-sys-color-on-surface-variant);
-  --accent: var(--md-sys-color-secondary-container);
-  --accent-foreground: var(--md-sys-color-on-secondary-container);
-  --destructive: var(--md-sys-color-error);
-  --border: var(--md-sys-color-outline-variant);
-  --input: var(--md-sys-color-outline);
-  --ring: var(--md-sys-color-primary);
-  /* Cards sit as white sheets on a tinted canvas so surfaces read as layers. */
-  --background: var(--md-sys-color-surface-container-low);
-  --card: var(--md-sys-color-surface-container-lowest);
-  --elevation-1: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: var(--md-sys-color-surface);
-    --card: var(--md-sys-color-surface-container-low);
-    --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
-  }
+  --background: var(--ui-canvas);
+  --foreground: var(--ui-text);
+  --card: var(--ui-surface);
+  --card-foreground: var(--ui-text);
+  --popover: var(--ui-surface-raised);
+  --popover-foreground: var(--ui-text);
+  --primary: var(--ui-accent);
+  --primary-foreground: var(--ui-on-accent);
+  --secondary: var(--ui-accent-soft);
+  --secondary-foreground: var(--ui-on-accent-soft);
+  --muted: var(--ui-surface-muted);
+  --muted-foreground: var(--ui-text-muted);
+  --accent: var(--ui-surface-muted);
+  --accent-foreground: var(--ui-text);
+  --destructive: var(--ui-danger);
+  --border: var(--ui-border);
+  --input: var(--ui-border-strong);
+  --ring: var(--ui-accent);
 }
 
 @theme inline {
-  --font-sans: var(--md-sys-typescale-font);
-  --radius-sm: var(--md-sys-shape-corner-small);
-  --radius-md: var(--md-sys-shape-corner-small);
-  --radius-lg: var(--md-sys-shape-corner-medium);
-  --radius-xl: var(--md-sys-shape-corner-large);
+  --font-sans: var(--ui-font);
+  --radius-sm: var(--ui-radius-sm);
+  --radius-md: var(--ui-radius-sm);
+  --radius-lg: var(--ui-radius-md);
+  --radius-xl: var(--ui-radius-lg);
+  --radius-card: var(--ui-radius-card);
+  --shadow-card: var(--ui-shadow-card);
+  --shadow-raised: var(--ui-shadow-raised);
+  --shadow-accent: var(--ui-shadow-accent);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -123,14 +61,34 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-error-container: var(--md-sys-color-error-container);
-  --color-on-error-container: var(--md-sys-color-on-error-container);
-  --color-warning-container: var(--md-sys-color-warning-container);
-  --color-on-warning-container: var(--md-sys-color-on-warning-container);
-  --color-outline-variant: var(--md-sys-color-outline-variant);
+  --color-good: var(--ui-good);
+  --color-danger: var(--ui-danger);
+  --color-danger-soft: var(--ui-danger-soft);
+  --color-on-danger-soft: var(--ui-on-danger-soft);
+  --color-warning: var(--ui-warning);
+  --color-warning-soft: var(--ui-warning-soft);
+  --color-on-warning-soft: var(--ui-on-warning-soft);
+  --color-hover: var(--ui-hover);
+  --color-scrim: var(--ui-scrim);
+  --color-sidebar: var(--ui-sidebar);
+  --color-topbar: var(--ui-topbar);
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground font-sans antialiased; }
+  /* Soft colour in the corners, behind everything. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60rem 36rem at 0% 0%, var(--ui-glow-1), transparent 70%),
+      radial-gradient(44rem 28rem at 100% 0%, var(--ui-glow-2), transparent 70%),
+      radial-gradient(44rem 32rem at 100% 100%, var(--ui-glow-3), transparent 70%);
+  }
+  /* Plain links. Links rendered as kit components set their own colour. */
+  a { @apply text-primary; }
 }

@@ -1,10 +1,11 @@
-import { Banner, Button, Card, IconButton, SegmentedButtons, Select, Table, TBody, Td, TextField, Th, THead, Tr } from '@kit';
+import { Banner, Button, Card, IconButton, ItemList, PageTitle, SegmentedButtons, Select, Table, TBody, Td, Text, TextField, Th, THead, Tr } from '@kit';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { ruleMatches, type BackfillChange, type BackfillScope, type CategoryRule, type RuleField, type RuleMatch } from '../../../../domain/categoryRules';
 import type { Category } from '../../../../domain/category';
 import type { Expense } from '../../../../domain/expense';
-import { categoryName } from '../common/colors';
+import { categoryIcon } from '../common/categoryIcons';
+import { categoryColor, categoryName } from '../common/colors';
 import { eur } from '../common/format';
 import { useAsync } from '../common/useAsync';
 import { useServices } from '../ServicesContext';
@@ -22,8 +23,8 @@ const FIELDS: { value: RuleField; label: string }[] = [
 ];
 const SOURCE_LABEL = { history: 'same text before', rule: 'rule', keyword: 'keyword', none: '' } as const;
 
-const describeRule = (r: Pick<CategoryRule, 'field' | 'match' | 'pattern'>) =>
-  `${FIELDS.find((f) => f.value === r.field)?.label ?? r.field} ${MATCHES.find((m) => m.value === r.match)?.label ?? r.match} “${r.pattern}”`;
+const describeCondition = (r: Pick<CategoryRule, 'field' | 'match'>) =>
+  `${FIELDS.find((f) => f.value === r.field)?.label ?? r.field} ${MATCHES.find((m) => m.value === r.match)?.label ?? r.match}`;
 
 export const RulesPage = () => {
   const { rules, expenses } = useServices();
@@ -50,16 +51,16 @@ export const RulesPage = () => {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Category rules</h1>
+        <PageTitle>Category rules</PageTitle>
       </div>
-      <span className="muted">
+      <Text muted>
         A new transaction gets the category of an earlier one with the same text. If there is none, the first
         matching rule below applies, then the category keywords. Matching ignores upper/lower case.
-      </span>
+      </Text>
 
       {state.status === 'error' && <Banner tone="error">Could not load rules: {state.error.message}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
-      {!data && <Card><span className="muted">Loading…</span></Card>}
+      {!data && <Card><Text muted>Loading…</Text></Card>}
 
       {data && (
         <>
@@ -67,38 +68,36 @@ export const RulesPage = () => {
 
           <Card title="Rules">
             {data.list.length === 0 ? (
-              <span className="muted">No rules yet.</span>
+              <Text muted>No rules yet.</Text>
             ) : (
-              <div className="table-scroll">
-                <Table>
-                  <THead>
-                    <Tr>
-                      <Th>#</Th>
-                      <Th>If</Th>
-                      <Th>Then category</Th>
-                      <Th numeric>Matches</Th>
-                      <Th />
-                    </Tr>
-                  </THead>
-                  <TBody>
-                    {data.list.map((r, i) => (
-                      <Tr key={r.id}>
-                        <Td>{i + 1}</Td>
-                        <Td>{describeRule(r)}</Td>
-                        <Td>{categoryName(data.categories, r.categoryId)}</Td>
-                        <Td numeric muted>{data.items.filter((e) => ruleMatches(r, e)).length}</Td>
-                        <Td>
-                          <div className="row end">
-                            <IconButton label="Move up" disabled={i === 0} onClick={() => run(() => rules.move(r.id, 'up'))}>↑</IconButton>
-                            <IconButton label="Move down" disabled={i === data.list.length - 1} onClick={() => run(() => rules.move(r.id, 'down'))}>↓</IconButton>
-                            <IconButton label="Delete rule" onClick={() => run(() => rules.remove(r.id))}>✕</IconButton>
-                          </div>
-                        </Td>
-                      </Tr>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
+              <ItemList
+                numbered
+                divided
+                items={data.list.map((r, i) => {
+                  const matches = data.items.filter((e) => ruleMatches(r, e)).length;
+                  const category = categoryName(data.categories, r.categoryId);
+                  return {
+                    key: r.id,
+                    icon: categoryIcon(r.categoryId),
+                    color: categoryColor(data.categories, r.categoryId),
+                    title: <>{r.pattern} <Text muted>→ {category}</Text></>,
+                    meta: (
+                      <>
+                        <span>{describeCondition(r)}</span>
+                        <span>{matches === 0 ? 'No matches' : `${matches} match${matches === 1 ? '' : 'es'}`}</span>
+                      </>
+                    ),
+                    tooltip: `${describeCondition(r)} “${r.pattern}” → ${category}`,
+                    actions: (
+                      <>
+                        <IconButton icon="up" label="Move up" disabled={i === 0} onClick={() => run(() => rules.move(r.id, 'up'))} />
+                        <IconButton icon="down" label="Move down" disabled={i === data.list.length - 1} onClick={() => run(() => rules.move(r.id, 'down'))} />
+                        <IconButton icon="delete" label="Delete rule" onClick={() => run(() => rules.remove(r.id))} />
+                      </>
+                    ),
+                  };
+                })}
+              />
             )}
           </Card>
 
@@ -150,7 +149,7 @@ const RuleForm = ({
 
   return (
     <Card title="New rule">
-      <form className="form-grid" onSubmit={submit}>
+      <form className="form-grid roomy" onSubmit={submit}>
         <Select label="If" value={field} onChange={(v) => setField(v as RuleField)} options={FIELDS} />
         <Select label="Condition" value={match} onChange={(v) => setMatch(v as RuleMatch)} options={MATCHES} />
         <TextField label="Text" placeholder="e.g. airport" value={pattern} onChange={(e) => setPattern(e.target.value)} required width="full" />
@@ -164,10 +163,10 @@ const RuleForm = ({
         <Button type="submit" disabled={!pattern.trim() || !categoryId}>Add rule</Button>
       </form>
       {pattern.trim() && (
-        <span className="muted">
+        <Text muted>
           Matches {preview.length} existing transaction{preview.length === 1 ? '' : 's'}
           {preview.length > 0 && `: ${preview.slice(0, 5).map((e) => e.description).join(' · ')}${preview.length > 5 ? ' …' : ''}`}
-        </span>
+        </Text>
       )}
     </Card>
   );
@@ -214,13 +213,13 @@ const Backfill = ({
           { value: 'all', label: 'All (rules override)' },
         ]}
       />
-      <span className="muted">
+      <Text muted>
         {scope === 'uncategorized'
           ? 'Fills uncategorised transactions using earlier ones with the same text, then rules, then keywords.'
           : 'Moves every transaction a rule matches into that rule’s category, even ones you categorised by hand.'}
-      </span>
+      </Text>
       {done && <Banner>{done}</Banner>}
-      {changes && changes.length === 0 && <span className="muted">Nothing would change.</span>}
+      {changes && changes.length === 0 && <Text muted>Nothing would change.</Text>}
       {changes && changes.length > 0 && (
         <>
           <div className="table-scroll">

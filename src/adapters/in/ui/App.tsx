@@ -1,5 +1,4 @@
-import { Button } from '@kit';
-import { useEffect, useState } from 'react';
+import { AppShell, Banner, Brand, Button, Icon, NavItem } from '@kit';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
@@ -24,42 +23,30 @@ const useKeepPeriod = () => {
 
 type Props = { account: GoogleAccount };
 
-const Nav = ({ account }: Props) => {
-  const { sheetUrl } = useServices();
+const Nav = () => {
   const to = useKeepPeriod();
-  const bankSync = useBankSync();
-  const { pathname } = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => setMenuOpen(false), [pathname]);
   return (
-    <header className={`topbar ${menuOpen ? 'menu-open' : ''}`}>
-      <div className="brand"><span className="brand-mark" aria-hidden>€</span>ExpenSpot</div>
-      <button
-        type="button"
-        className="menu-toggle"
-        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((o) => !o)}
-      >
-        {menuOpen ? '✕' : '☰'}
-      </button>
-      <nav>
-        <NavLink to={to('/')} end>Overview</NavLink>
-        <NavLink to={to('/transactions')}>Transactions</NavLink>
-        <NavLink to="/rules">Rules</NavLink>
-        <NavLink to="/alerts">Alerts</NavLink>
-        <NavLink to={to('/shopping')} end>Shopping</NavLink>
-        <NavLink to={to('/shopping/receipts')}>Receipts</NavLink>
-      </nav>
-      <div className="topbar-actions">
+    <>
+      <NavItem icon="chart-pie"><NavLink to={to('/')} end>Overview</NavLink></NavItem>
+      <NavItem icon="transfer"><NavLink to={to('/transactions')}>Transactions</NavLink></NavItem>
+      <NavItem icon="wand"><NavLink to="/rules">Rules</NavLink></NavItem>
+      <NavItem icon="bell"><NavLink to="/alerts">Alerts</NavLink></NavItem>
+      <NavItem icon="basket"><NavLink to={to('/shopping')} end>Shopping</NavLink></NavItem>
+      <NavItem icon="receipt"><NavLink to={to('/shopping/receipts')}>Receipts</NavLink></NavItem>
+    </>
+  );
+};
+
+const AppActions = ({ account }: Props) => {
+  const { sheetUrl } = useServices();
+  const bankSync = useBankSync();
+  return (
+    <>
       {bankSync.available && (
-        <Button variant="text" size="sm" onClick={bankSync.open}>
-          Pull transactions
-        </Button>
+        <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> Pull transactions</Button>
       )}
       <AccountButton account={account} sheetUrl={sheetUrl} />
-      </div>
-    </header>
+    </>
   );
 };
 
@@ -68,34 +55,35 @@ const DemoBanner = ({ account }: Props) => {
   if (!demo) return null;
   const { state, signIn } = account;
   return (
-    <div className="demo-banner" role="note">
+    <Banner>
       <span>
         <strong>You're viewing sample data.</strong> Sign in with Google to track your own expenses.
       </span>
       {state.status === 'signed-out' && (
-        <Button variant="tonal" size="sm" onClick={signIn}>Sign in</Button>
+        <Button variant="outlined" size="sm" onClick={signIn}>Sign in</Button>
       )}
-    </div>
+    </Banner>
   );
 };
 
 export const App = ({ account }: Props) => (
   <HashRouter>
     <BankSyncProvider>
-      <Nav account={account} />
-      <DemoBanner account={account} />
-      <main>
-        <Routes>
-          <Route path="/" element={<DashboardPage key="expenses" sourceId="expenses" />} />
-          <Route path="/shopping" element={<DashboardPage key="shopping" sourceId="shopping" />} />
-          <Route path="/transactions" element={<TransactionsPage />} />
-          <Route path="/rules" element={<RulesPage />} />
-          <Route path="/alerts" element={<AlertsPage />} />
-          <Route path="/shopping/receipts" element={<ReceiptsPage />} />
-          <Route path="/shopping/scan" element={<ScanPage />} />
-          <Route path="*" element={<DashboardPage sourceId="expenses" />} />
-        </Routes>
-      </main>
+      <AppShell brand={<Brand mark="€" name="ExpenSpot" />} nav={<Nav />} footer={<AppActions account={account} />}>
+        <div className="page">
+          <DemoBanner account={account} />
+          <Routes>
+            <Route path="/" element={<DashboardPage key="expenses" sourceId="expenses" />} />
+            <Route path="/shopping" element={<DashboardPage key="shopping" sourceId="shopping" />} />
+            <Route path="/transactions" element={<TransactionsPage />} />
+            <Route path="/rules" element={<RulesPage />} />
+            <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/shopping/receipts" element={<ReceiptsPage />} />
+            <Route path="/shopping/scan" element={<ScanPage />} />
+            <Route path="*" element={<DashboardPage sourceId="expenses" />} />
+          </Routes>
+        </div>
+      </AppShell>
     </BankSyncProvider>
   </HashRouter>
 );

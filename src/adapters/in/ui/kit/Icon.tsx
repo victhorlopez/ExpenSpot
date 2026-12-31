@@ -1,0 +1,55 @@
+import {
+  Apple, ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Beef, Bell, Candy, Car, ChartPie, ChevronDown, ChevronLeft,
+  ChevronRight, CircleHelp, Croissant, CupSoda, Funnel, House, Menu, Milk, Package, Pencil, Plus, Receipt, Recycle,
+  RefreshCw, Repeat, RotateCcw, RotateCw, ShoppingBag, ShoppingBasket, SprayCan, Tag, Trash2, Utensils, WandSparkles, X,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Our own icon names, so the icon library can change without touching the pages. */
+const ICONS = {
+  add: Plus,
+  apple: Apple,
+  bag: ShoppingBag,
+  basket: ShoppingBasket,
+  bell: Bell,
+  bread: Croissant,
+  candy: Candy,
+  car: Car,
+  'chart-pie': ChartPie,
+  'chevron-down': ChevronDown,
+  'chevron-left': ChevronLeft,
+  'chevron-right': ChevronRight,
+  close: X,
+  delete: Trash2,
+  down: ArrowDown,
+  drink: CupSoda,
+  edit: Pencil,
+  filter: Funnel,
+  house: House,
+  meat: Beef,
+  menu: Menu,
+  milk: Milk,
+  money: Banknote,
+  package: Package,
+  question: CircleHelp,
+  receipt: Receipt,
+  recycle: Recycle,
+  refresh: RefreshCw,
+  repeat: Repeat,
+  'rotate-left': RotateCcw,
+  'rotate-right': RotateCw,
+  spray: SprayCan,
+  tag: Tag,
+  transfer: ArrowLeftRight,
+  up: ArrowUp,
+  utensils: Utensils,
+  wand: WandSparkles,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof ICONS;
+
+/** Decorative: the text or label next to it carries the meaning. */
+export const Icon = ({ name }: { name: IconName }) => {
+  const Glyph = ICONS[name];
+  return <Glyph aria-hidden className="inline-block size-[1.15em] shrink-0 align-[-0.2em]" />;
+};
