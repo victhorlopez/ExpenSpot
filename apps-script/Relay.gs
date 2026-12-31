@@ -179,7 +179,13 @@ function zeppWeights(toTime) {
   if (typeof toTime !== 'number' || !isFinite(toTime)) throw new Error('Not a time: ' + toTime);
   var res = UrlFetchApp.fetch(
     'https://' + host + '/users/' + user + '/members/-1/weightRecords?limit=200&toTime=' + Math.floor(toTime),
-    { method: 'get', headers: { apptoken: token }, muteHttpExceptions: true, followRedirects: false }
+    {
+      method: 'get',
+      // Without the app's name Zepp answers 500, even when the token is right.
+      headers: { apptoken: token, appPlatform: 'web', appname: 'com.xiaomi.hm.health' },
+      muteHttpExceptions: true,
+      followRedirects: false,
+    }
   );
   return { status: res.getResponseCode(), body: res.getContentText() };
 }

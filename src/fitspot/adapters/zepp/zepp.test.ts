@@ -68,7 +68,7 @@ describe('the relay', () => {
   it('only reads weight records, from Zepp', () => {
     const { calls } = run(props, 1_800_000_000);
     expect(calls[0].url).toBe('https://api-mifit.zepp.com/users/123/members/-1/weightRecords?limit=200&toTime=1800000000');
-    expect(calls[0].options).toMatchObject({ method: 'get', headers: { apptoken: 'secret' } });
+    expect(calls[0].options).toMatchObject({ method: 'get', headers: { apptoken: 'secret', appPlatform: 'web', appname: 'com.xiaomi.hm.health' } });
     expect(run({ ...props, ZEPP_HOST: 'api-mifit-us3.zepp.com' }, 1).calls[0].url).toContain('https://api-mifit-us3.zepp.com/users/');
   });
 
