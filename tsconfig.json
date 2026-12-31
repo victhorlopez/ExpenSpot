@@ -21,10 +21,10 @@
     "baseUrl": ".",
     "paths": {
       "@kit": [
-        "src/adapters/in/ui/kit/index.ts"
+        "src/shared/ui/kit/index.ts"
       ],
       "@kit/*": [
-        "src/adapters/in/ui/kit/*"
+        "src/shared/ui/kit/*"
       ]
     }
   },

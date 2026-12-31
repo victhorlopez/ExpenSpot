@@ -1,0 +1,92 @@
+import { rng } from '../../shared/bootstrap/rng';
+import type { Account } from '../domain/account';
+import { ALL_SPENDING_ID, type CategoryAlert } from '../domain/categoryAlerts';
+import type { Expense } from '../domain/expense';
+import { money } from '../domain/money';
+import { receiptDescription, type ReceiptLineRecord } from '../domain/receipt';
+
+const PRODUCTS: [string, string, number][] = [
+  ['Bananen', 'produce', 129], ['Äpfel Elstar', 'produce', 249], ['Tomaten', 'produce', 199], ['Gurke', 'produce', 69],
+  ['H-Milch 3,5%', 'dairy', 109], ['Gouda jung', 'dairy', 229], ['Joghurt Natur', 'dairy', 79], ['Eier 10er', 'dairy', 299],
+  ['Hähnchenbrust', 'meat-fish', 649], ['Lachsfilet', 'meat-fish', 499], ['Salami', 'meat-fish', 189],
+  ['Vollkornbrot', 'bakery', 179], ['Brötchen', 'bakery', 39], ['Croissant', 'bakery', 59],
+  ['Mineralwasser', 'drinks', 49], ['Apfelsaft', 'drinks', 129], ['Kaffee Bohnen', 'drinks', 799], ['Pfand', 'deposit', 25], ['Leergut', 'deposit', -25],
+  ['Schokolade', 'snacks', 149], ['Chips Paprika', 'snacks', 179], ['Gummibärchen', 'snacks', 99],
+  ['Spülmittel', 'household', 95], ['Toilettenpapier', 'household', 349], ['Duschgel', 'household', 145],
+  ['Nudeln', 'other', 99], ['Reis', 'other', 189], ['Olivenöl', 'other', 699],
+];
+const STORES = ['Lidl', 'REWE', 'EDEKA'];
+
+/** About 14 months of plausible data, ending today. Never saved anywhere. */
+export const demoData = (today: Date) => {
+  const rand = rng(42);
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
+  const accounts: Account[] = [
+    { id: 'demo-giro', name: 'comdirect', bankId: 'comdirect', type: 'giro' },
+    { id: 'demo-cash', name: 'Cash' },
+  ];
+  const expenses: Expense[] = [];
+  const lines: ReceiptLineRecord[] = [];
+  let n = 0;
+  const id = () => `demo-${++n}`;
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const add = (date: Date, description: string, cents: number, categoryId: string, merchant?: string) => {
+    const e: Expense = { id: id(), date: iso(date), description, merchant, amount: money(cents), categoryId, source: 'manual', accountId: description.startsWith('Cafe') ? 'demo-cash' : 'demo-giro' };
+    expenses.push(e);
+    return e;
+  };
+
+  for (let back = 13; back >= 0; back--) {
+    const y = today.getFullYear();
+    const m = today.getMonth() - back;
+    const day = (d: number) => new Date(Date.UTC(y, m, d));
+    const lastDay = back === 0 ? today.getDate() : new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const on = (d: number) => d <= lastDay;
+
+    if (on(1)) add(day(1), 'Miete', -95000, 'housing', 'Hausverwaltung');
+    if (on(1)) add(day(1), 'Gehalt', 310000, 'income', 'Arbeitgeber GmbH');
+    if (on(2)) add(day(2), 'Sparen Tagesgeld', -40000, 'transfer');
+    if (back % 4 === 0 && on(18)) add(day(18), 'Zalando Rückerstattung', 3995, 'shopping', 'Zalando');
+    if (on(5)) add(day(5), 'Vattenfall Strom', -6800, 'housing', 'Vattenfall');
+    if (on(8)) add(day(8), 'NETFLIX', -1399, 'subscriptions', 'Netflix');
+    if (on(12)) add(day(12), 'SPOTIFY', -1099, 'subscriptions', 'Spotify');
+    if (on(3)) add(day(3), 'BVG Monatskarte', -4900, 'transport', 'BVG');
+    for (let i = 0; i < 3; i++) {
+      const d = 1 + Math.floor(rand() * 27);
+      if (on(d)) add(day(d), pick(['Restaurant Da Mario', 'Lieferando', 'Cafe Liebling']), -Math.round(1200 + rand() * 4000), 'eating-out', undefined);
+    }
+    if (rand() > 0.4) {
+      const d = 1 + Math.floor(rand() * 27);
+      if (on(d)) add(day(d), pick(['Amazon', 'IKEA', 'Zalando']), -Math.round(1500 + rand() * 12000), 'shopping');
+    }
+    if (rand() > 0.7) {
+      const d = 1 + Math.floor(rand() * 27);
+      if (on(d)) add(day(d), 'Uber', -Math.round(900 + rand() * 2000), 'transport', 'Uber');
+    }
+
+    // Weekly-ish supermarket tickets, with lines.
+    for (let d = 2 + Math.floor(rand() * 4); on(d); d += 4 + Math.floor(rand() * 4)) {
+      const store = pick(STORES);
+      const count = 6 + Math.floor(rand() * 10);
+      const ticketLines: ReceiptLineRecord[] = [];
+      const e = add(day(d), receiptDescription(store), 0, 'groceries', store);
+      for (let i = 0; i < count; i++) {
+        const [name, cat, base] = pick(PRODUCTS);
+        const qty = rand() > 0.8 ? 2 : 1;
+        ticketLines.push({
+          id: id(), expenseId: e.id, date: e.date, merchant: store, lineNo: i + 1, description: name,
+          amountCents: Math.round(base * qty * (0.9 + rand() * 0.25)), currency: 'EUR',
+          quantity: qty > 1 ? qty : undefined, productCategoryId: cat,
+        });
+      }
+      const total = ticketLines.reduce((s, l) => s + l.amountCents, 0);
+      expenses[expenses.length - 1] = { ...e, amount: money(-total), source: 'receipt', accountId: undefined };
+      lines.push(...ticketLines);
+    }
+  }
+  const budget = (categoryId: string, limitCents: number): CategoryAlert => ({
+    id: id(), categoryId, period: 'month', limitCents, warnAt: 0.8, createdAt: today.toISOString(),
+  });
+  const alerts = [budget(ALL_SPENDING_ID, 180000), budget('eating-out', 10000), budget('groceries', 40000)];
+  return { accounts, expenses, lines, alerts };
+};

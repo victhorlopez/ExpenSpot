@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import readXlsxFile from 'read-excel-file/node';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import { EnableBankingSimulator } from './src/adapters/out/enablebanking/simulator';
+import { EnableBankingSimulator } from './src/financespot/adapters/enablebanking/simulator';
 
 /** `npm run dev:sheet`: serves the tabs of an exported ExpenSpot.xlsx, re-read on every page load. */
 const sheetFile = (): Plugin => {
@@ -37,7 +37,7 @@ const enableBankingSimulator = (): Plugin => ({
       if (url.pathname === '/approve') {
         const link = (choice: string) => `/enable-banking-dev/decide?id=${encodeURIComponent(id)}&choice=${choice}`;
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.end(`<!doctype html><title>Simulated bank</title><h1>Simulated bank</h1><p>Not a real bank. Let ExpenSpot read your made-up accounts?</p><p><a href="${link('yes')}">Approve</a> · <a href="${link('no')}">Refuse</a></p>`);
+        res.end(`<!doctype html><title>Simulated bank</title><h1>Simulated bank</h1><p>Not a real bank. Let FinanceSpot read your made-up accounts?</p><p><a href="${link('yes')}">Approve</a> · <a href="${link('no')}">Refuse</a></p>`);
         return;
       }
       if (url.pathname === '/decide') {
@@ -73,7 +73,7 @@ const offlineApp = (): Plugin => ({
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map')).sort();
       const page = bundle['index.html'];
       const version = createHash('sha256').update(files.join()).update(page?.type === 'asset' ? page.source : '').digest('hex').slice(0, 12);
-      const worker = readFileSync(new URL('./src/serviceWorker.js', import.meta.url), 'utf8');
+      const worker = readFileSync(new URL('./src/maxispot/serviceWorker.js', import.meta.url), 'utf8');
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
@@ -83,17 +83,17 @@ const offlineApp = (): Plugin => ({
   },
 });
 
-// Served at https://victhorlopez.github.io/ExpenSpot/ in production.
+// Served at https://victhorlopez.github.io/MaxiSpot/ in production.
 export default defineConfig(({ command, mode }) => {
   // No VITE_ prefix: the key stays in the dev server and is never bundled.
   const geminiKey = loadEnv(mode, process.cwd(), '').GEMINI_API_KEY;
   const localSheet = command === 'serve' && mode === 'sheet';
   return {
-    base: command === 'build' ? '/ExpenSpot/' : '/',
+    base: command === 'build' ? '/MaxiSpot/' : '/',
     plugins: [react(), tailwindcss(), localSheet && sheetFile(), enableBankingSimulator(), offlineApp()],
     resolve: {
-      // The UI kit is the only place that uses Tailwind/shadcn; see src/adapters/in/ui/kit/README.md.
-      alias: { '@kit': fileURLToPath(new URL('./src/adapters/in/ui/kit', import.meta.url)) },
+      // The UI kit is the only place that uses Tailwind/shadcn; see src/shared/ui/kit/README.md.
+      alias: { '@kit': fileURLToPath(new URL('./src/shared/ui/kit', import.meta.url)) },
     },
     define: {
       __GEMINI_DEV_PROXY__: JSON.stringify(command === 'serve' && !!geminiKey),

@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "src/adapters/in/ui/kit/kit.css",
+    "css": "src/shared/ui/kit/kit.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""

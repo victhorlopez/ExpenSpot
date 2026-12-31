@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const FILE = fileURLToPath(new URL('../src/adapters/out/enablebanking/banks.json', import.meta.url));
+const FILE = fileURLToPath(new URL('../src/financespot/adapters/enablebanking/banks.json', import.meta.url));
 const DAY = 86_400;
 
 const res = await fetch('https://enablebanking.com/api/aspsps');

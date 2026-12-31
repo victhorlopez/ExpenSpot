@@ -1,10 +1,11 @@
 # MaxiSpot
 
 Personal apps that run in your browser and keep your data in a spreadsheet in your own Google Drive:
-**ExpenSpot** tracks your expenses, and **FitSpot**, still being built, is for training, weight and diet.
+**FinanceSpot** tracks your expenses, and **FitSpot**, still being built, is for training, weight and diet.
 FitSpot has training and weight so far.
-The button with the app's name, at the top of the menu, changes between them. The repository, the web
-address and the spreadsheet are called ExpenSpot.
+MaxiSpot opens on a page with an icon for each; the button with the app's name, at the top of the
+menu, changes between them. The spreadsheet is still
+called ExpenSpot, FinanceSpot's first name.
 
 There is no server: you fork it, connect your own Google project, and GitHub Pages hosts it for free.
 
@@ -12,7 +13,7 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 
 <sub>All screenshots show the app's built-in sample data.</sub>
 
-## ExpenSpot features
+## FinanceSpot features
 
 - **Overview:** spending, income and what you saved, for a month or any range of months, with
   charts, top merchants and the change from the previous period.
@@ -78,12 +79,12 @@ receipt scanning, and can wait.
 
 ### 1. Fork and turn on GitHub Pages
 
-1. Fork this repository and keep the name `ExpenSpot`. With another name, change `/ExpenSpot/` in
+1. Fork this repository and keep the name `MaxiSpot`. With another name, change `/MaxiSpot/` in
    `base` in `vite.config.ts` to match, including upper and lower case.
 2. In your fork, *Settings → Pages → Source*: choose **GitHub Actions**.
 3. Open the *Actions* tab and enable workflows, which GitHub turns off in new forks.
 
-Your app will be at `https://<your-user>.github.io/ExpenSpot/`.
+Your app will be at `https://<your-user>.github.io/MaxiSpot/`.
 
 ### 2. Google sign-in
 
@@ -235,7 +236,7 @@ To set it up:
 
 2. Register at <https://enablebanking.com> and add a *production* application. Choose to provide
    your own key and upload `enablebanking-public.crt`, never the `.pem`. The redirect URL is
-   your app's address, `https://<your-user>.github.io/ExpenSpot/`, exactly like that, with the final `/`.
+   your app's address, `https://<your-user>.github.io/MaxiSpot/`, exactly like that, with the final `/`.
 3. Activate it by linking your own bank accounts there ("restricted mode"). It then works for
    those accounts only. Check their terms for the current conditions of personal use.
 4. In the relay's *Script properties*, add the application id as `ENABLE_BANKING_APP_ID` and the
@@ -381,14 +382,15 @@ Money in without a category counts as income.
 ## Languages
 
 English (the default), Catalan and Spanish; the choice is in the sidebar and is kept
-per device. The texts are in `src/adapters/in/ui/i18n/`: `en.ts` defines them and the
-type checker reports anything missing in the others. To add a language, write its file
-and list it in `i18n.ts`.
+per device. The texts are in the `ui/i18n/` folder of `src/shared`, `src/financespot` and
+`src/fitspot`: `en.ts` defines them and the type checker reports anything missing in the
+others. To add a language, list it in `src/shared/ui/i18n/i18n.ts` and write its file in
+all three.
 
 - Saved data never depends on the language. Built-in category names and "Receipt <store>"
   descriptions are saved in English and translated when shown; a category you rename keeps your name.
-- Below the UI, errors a user may see are `AppError`s with a code (`domain/appError.ts`),
-  which the UI translates.
+- Below the UI, errors a user may see are `AppError`s with a code, which the
+  UI translates. Each app has its own (`domain/expenseError.ts`, `domain/fitError.ts`).
 
 ## Development
 
@@ -396,7 +398,7 @@ and list it in `i18n.ts`.
 npm run dev           # sample data, or your own after signing in
 npm run dev:sheet     # a downloaded copy of your spreadsheet
 npm test
-npm run build         # output in dist/, served at /ExpenSpot/
+npm run build         # output in dist/, served at /MaxiSpot/
 npm run relay:create  # make the relay, the first time
 npm run relay:deploy  # update the live relay
 npm run banks:update  # refresh the list of banks
@@ -414,24 +416,34 @@ in memory and are gone on reload. Download the file again to get newer data.
 
 ```
 src/
-  domain/              Pure model and rules (Money, Expense, Category, classifier)
-  application/
-    ports/in.ts        Use cases offered to the UI (driving ports)
-    ports/out.ts       What the app needs from outside (driven ports)
-    services/          Use-case implementations, depend only on ports
-  adapters/
-    in/ui/             React UI (driving adapter)
-    out/               Storage, Gemini ticket reading, bank connectors... (driven adapters)
-  bootstrap/container.ts  Composition root: wires adapters to ports
+  financespot/ Expenses, banks, tickets and budgets
+  fitspot/     Training and health
+  shared/      What both apps use: the UI kit, Google sign-in and Sheets, stores, languages
+  maxispot/    What joins them into one site: main.tsx, app switcher, account, container
 ```
 
-Rules: `domain` imports nothing; `application` imports only `domain`; adapters
-implement ports; only `bootstrap` knows concrete adapters.
+`financespot` and `fitspot` never import each other, and `shared` imports neither; only
+`maxispot` knows both. `src/boundaries.test.ts` checks this. Inside, each app has the same layers:
+
+```
+domain/              Pure model and rules (Expense, Category... or Routine, WeighIn...)
+application/
+  ports/in.ts        Use cases offered to the UI (driving ports)
+  ports/out.ts       What the app needs from outside (driven ports)
+  services/          Use-case implementations, depend only on ports
+adapters/            Driven adapters: bank connectors, ticket reading, Zepp Life, device storage...
+ui/                  React UI (driving adapter); ExpenseApp.tsx / FitApp.tsx has its menu and pages
+bootstrap/           Composition root: wires adapters to ports; stores.ts names what is saved where
+```
+
+Rules: `domain` imports only the base error in `shared/domain`; `application` imports only
+`domain` and ports; adapters implement ports; only `bootstrap` knows concrete adapters.
+`maxispot/bootstrap/container.ts` opens the spreadsheet once and hands each app its tabs.
 
 ### Adding a connection
 
 Most banks need no code: they are reached through Enable Banking (see below). For a bank's
-own API, implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
-`bootstrap/container.ts`, then offer it in `connectionsOf`
-(`src/domain/account.ts`). Import, de-duplication, category inheritance and the
+own API, implement `BankConnector` in `src/financespot/adapters/<bank>/` and register it in
+`src/financespot/bootstrap/createExpenseServices.ts`, then offer it in `connectionsOf`
+(`src/financespot/domain/account.ts`). Import, de-duplication, category inheritance and the
 "last pulled" state are handled by `BankImportService`.
