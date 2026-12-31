@@ -48,14 +48,18 @@ own API, implement `BankConnector` in `src/adapters/out/<bank>/` and register it
 
 ## Accounts
 
-An account is where transactions are booked: a bank account that can be pulled, or cash and
-other banks filled in by hand. A comdirect account also says what to pull, the Girokonto or
-the Tagesgeld. No login data is stored.
+An account is where transactions are booked: a bank account, or cash. For a bank you search for
+it by name and then choose the connection its transactions are pulled with (see "Bank sync"), or
+"None" to add them by hand. With the comdirect API you also choose what to pull, the Girokonto
+or the Tagesgeld. No login data is stored.
 
 - Pulled transactions get their account automatically; for ones added by hand it is optional.
   Scanned tickets get one when they are matched to a bank booking.
 - The last pull and the check for known transactions are kept per account.
 - Transactions pulled before accounts existed are linked to the first Girokonto you add for that bank.
+- The bank and connection cannot be changed once an account has transactions, also ones added by
+  hand. To connect such a bank later, add a new account.
+- Do not add the same bank account through two connections: its transactions would count twice.
 - An account holding bank transactions cannot be deleted, as a later pull would import them again.
 
 ## Categories
@@ -123,7 +127,10 @@ or Enable Banking, every other bank Enable Banking, and all of them "None". Enab
 is a licensed provider: you approve access on your bank's page, and pulls then work without a
 login until the approval expires (180 days for most banks). Your transactions pass through it.
 
-It is shown as "not set up" until the relay has an application id and key:
+comdirect does not need it: its own API works without registering anywhere else. Enable Banking
+only saves the login at each pull there. For the other banks it is the only automatic connection.
+
+To set it up:
 
 1. Create the key yourself, so that Enable Banking only ever gets its public half. In Git Bash:
 
@@ -140,6 +147,17 @@ It is shown as "not set up" until the relay has an application id and key:
 4. In the relay's *Script properties*, add the application id as `ENABLE_BANKING_APP_ID` and the
    whole text of `enablebanking-private.pem` as `ENABLE_BANKING_PRIVATE_KEY`. Then delete the file, or
    keep it in your password manager.
+5. Deploy the relay if the live one does not have the Enable Banking code yet: `npm run relay:deploy`,
+   or push to `main` with the hook on (see "Deploying the relay").
+6. Sign in to Google in the app, go to *Accounts → Add account*, search for the bank and choose
+   *Enable Banking*. You approve at the bank, come back and pick the account; the first pull follows.
+
+**If it still says "not set up"**, one of these is the reason, whichever bank you chose:
+
+- `ENABLE_BANKING_APP_ID` or `ENABLE_BANKING_PRIVATE_KEY` is missing in the Script properties.
+- The live relay is an older version, without the Enable Banking code.
+- You are not signed in to Google, or not with the account that owns the relay.
+- The app runs with `npm run dev:sheet`, which never uses the relay.
 
 The key itself cannot be limited to reading. The relay is what keeps it read-only: it forwards
 only the calls to approve access and to read accounts and transactions, never payments.
