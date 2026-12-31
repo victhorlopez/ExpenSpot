@@ -2,6 +2,8 @@ import type { Account } from '../domain/account';
 import { ALL_SPENDING_ID, type CategoryAlert } from '../domain/categoryAlerts';
 import type { Expense } from '../domain/expense';
 import { money } from '../domain/money';
+import { addDays, plannedDay, startWorkout, type Routine, type TrainingSession } from '../domain/training';
+import { templateWorkouts } from '../domain/trainingTemplates';
 import { receiptDescription, type ReceiptLineRecord } from '../domain/receipt';
 
 /** Deterministic pseudo-random numbers so the demo looks the same on every load. */
@@ -93,5 +95,23 @@ export const demoData = (today: Date) => {
     id: id(), categoryId, period: 'month', limitCents, warnAt: 0.8, createdAt: today.toISOString(),
   });
   const alerts = [budget(ALL_SPENDING_ID, 180000), budget('eating-out', 10000), budget('groceries', 40000)];
-  return { accounts, expenses, lines, alerts };
+  return { accounts, expenses, lines, alerts, ...demoTraining(isoToday(today)) };
+};
+
+const isoToday = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
+
+/** Push/Pull/Legs, three days on and one off, done up to yesterday. */
+const demoTraining = (today: string): { routine: Routine; trainingLog: TrainingSession[] } => {
+  const routine: Routine = {
+    id: 'routine', startDate: addDays(today, -17), trainDays: 3, restDays: 1, extraRestDates: [],
+    workouts: templateWorkouts('ppl-ab').map((w) => ({ ...w, exercises: w.exercises.map((e, i) => ({ ...e, weight: String(50 - i * 5) })) })),
+  };
+  const trainingLog: TrainingSession[] = [];
+  for (let date = routine.startDate; date < today; date = addDays(date, 1)) {
+    const day = plannedDay(routine, date);
+    if (day.kind !== 'workout') continue;
+    const { workoutId, workoutName, exercises } = startWorkout(day.workout, date, trainingLog);
+    trainingLog.push({ id: date, date, workoutId, workoutName, exercises: exercises.map(({ name, weight }) => ({ name, weight, reps: ['10', '9', '8'] })) });
+  }
+  return { routine, trainingLog };
 };

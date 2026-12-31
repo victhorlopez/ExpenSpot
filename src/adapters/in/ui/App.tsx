@@ -1,6 +1,6 @@
 import { AppShell, AppSwitcher, Banner, Button, Icon, NavItem, Select } from '@kit';
 import { useEffect, type ReactNode } from 'react';
-import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { HashRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
 import { AccountsPage } from './accounts/AccountsPage';
@@ -9,7 +9,10 @@ import { appOf, APPS, rememberApp } from './apps';
 import { hasApprovalReturn } from './banksync/approvalReturn';
 import { BankSyncProvider, useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
-import { FitPage } from './fit/FitPage';
+import { RoutinePage } from './fit/RoutinePage';
+import { TrainingPage } from './fit/TrainingPage';
+import { useTrainingSync } from './fit/useTraining';
+import { WorkoutPage } from './fit/WorkoutPage';
 import { LANGUAGES, type Language } from './i18n/i18n';
 import { useI18n } from './i18n/I18nContext';
 import { RulesPage } from './rules/RulesPage';
@@ -50,7 +53,12 @@ const ExpenseNav = () => {
 
 const FitNav = () => {
   const { t } = useI18n();
-  return <NavItem icon="house"><NavLink to="/fit" end>{t.fit.overview}</NavLink></NavItem>;
+  return (
+    <>
+      <NavItem icon="calendar"><NavLink to="/fit/training">{t.fit.training}</NavLink></NavItem>
+      <NavItem icon="dumbbell"><NavLink to="/fit/routine">{t.fit.routine}</NavLink></NavItem>
+    </>
+  );
 };
 
 const AppActions = ({ account }: Props) => {
@@ -70,14 +78,18 @@ const AppActions = ({ account }: Props) => {
 };
 
 const DemoBanner = ({ account }: Props) => {
-  const { demo } = useServices();
+  const { demo, trainingOffline } = useServices();
   const { t } = useI18n();
-  if (!demo) return null;
+  const app = appOf(useLocation().pathname);
   const { state, signIn } = account;
+  // Training goes on with the user's own data when there is no connection.
+  const own = app.id === 'fit' && trainingOffline;
+  if (!demo && !own) return null;
+  if (own && state.status === 'connecting') return null;
   return (
     <Banner>
       <span>
-        <strong>{t.account.demoTitle}</strong> {hasApprovalReturn() ? t.bank.signInToFinish : t.account.demoText}
+        {own ? t.fit.offline : <><strong>{t.account.demoTitle}</strong> {hasApprovalReturn() ? t.bank.signInToFinish : t.account.demoText}</>}
       </span>
       {state.status === 'signed-out' && (
         <Button variant="outlined" size="sm" onClick={signIn}>{t.account.signIn}</Button>
@@ -91,6 +103,7 @@ const Shell = ({ account, children }: Props & { children: ReactNode }) => {
   const app = appOf(useLocation().pathname);
   const navigate = useNavigate();
   useEffect(() => rememberApp(app), [app]);
+  useTrainingSync();
   return (
     <AppShell
       brand={
@@ -127,7 +140,10 @@ export const App = ({ account }: Props) => (
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/shopping/receipts" element={<ReceiptsPage />} />
             <Route path="/shopping/scan" element={<ScanPage />} />
-            <Route path="/fit/*" element={<FitPage />} />
+            <Route path="/fit/training" element={<TrainingPage />} />
+            <Route path="/fit/routine" element={<RoutinePage />} />
+            <Route path="/fit/workout" element={<WorkoutPage />} />
+            <Route path="/fit/*" element={<Navigate to="/fit/training" replace />} />
             <Route path="*" element={<DashboardPage sourceId="expenses" />} />
           </Routes>
         </div>

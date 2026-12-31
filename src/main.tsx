@@ -33,8 +33,8 @@ const Root = () => {
   // Signed-in users always see their own data, never the demo.
   const showDemo = demo && !account.google;
   const services = useMemo(
-    () => createServices({ demo: showDemo, google: account.google, sheetFile }),
-    [showDemo, account.google],
+    () => createServices({ demo: showDemo, google: account.google, sheetFile, lastEmail: account.lastEmail }),
+    [showDemo, account.google, account.lastEmail],
   );
   return (
     <ServicesProvider services={services}>
@@ -42,6 +42,10 @@ const Root = () => {
     </ServicesProvider>
   );
 };
+
+// Lets the app open without a connection. Only in the built app: in development it would serve old code.
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

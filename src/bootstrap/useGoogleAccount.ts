@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clearPendingScansOnDevice } from '../adapters/out/local/IndexedDbPendingScanStore';
 import { GoogleAuth, type GoogleSession, type GoogleUser } from '../adapters/out/google/GoogleAuth';
-import { openGoogleStores, type GoogleData } from './container';
+import { forgetTrainingOnDevice, openGoogleStores, type GoogleData } from './container';
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const comdirectScriptId = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
@@ -32,6 +32,8 @@ export type AccountState =
 export interface GoogleAccount {
   state: AccountState;
   google?: GoogleData;
+  /** The account used last on this device, also while signed out. */
+  lastEmail: string | null;
   signIn: () => void;
   signOut: () => void;
 }
@@ -78,6 +80,7 @@ export const useGoogleAccount = (): GoogleAccount => {
   }, []);
 
   const signOut = useCallback(() => {
+    if (session) forgetTrainingOnDevice(session.user.email);
     auth?.signOut(session);
     // Waiting ticket photos belong to the signed-in person; don't leave them behind.
     void clearPendingScansOnDevice().catch(() => undefined);
@@ -91,5 +94,5 @@ export const useGoogleAccount = (): GoogleAccount => {
   else if (session && google) state = { status: 'signed-in', user: session.user, expired };
   else state = { status: 'signed-out', lastEmail: auth.lastEmail(), error };
 
-  return { state, google: session ? google : undefined, signIn, signOut };
+  return { state, google: session ? google : undefined, lastEmail: auth?.lastEmail() ?? null, signIn, signOut };
 };

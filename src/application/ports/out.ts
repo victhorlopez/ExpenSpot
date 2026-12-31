@@ -10,6 +10,7 @@ import type { CategoryRule } from '../../domain/categoryRules';
 import type { Expense } from '../../domain/expense';
 import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptCorrection, ReceiptLineRecord } from '../../domain/receipt';
+import type { ActiveWorkout, Routine, TrainingSession } from '../../domain/training';
 
 /** A flat collection of records with a string id: one sheet tab, one localStorage key. */
 export interface RecordStore<T extends { readonly id: string }> {
@@ -37,6 +38,21 @@ export interface CategoryRepository {
 export type CustomCategoryRepository = RecordStore<Category>;
 export type CategoryRuleRepository = RecordStore<CategoryRule>;
 export type CategoryAlertRepository = RecordStore<CategoryAlert>;
+export type RoutineRepository = RecordStore<Routine>;
+export type TrainingLogRepository = RecordStore<TrainingSession>;
+
+/** The workout being done, on this device only. */
+export interface ActiveWorkoutStore {
+  get(): ActiveWorkout | undefined;
+  /** undefined forgets it. */
+  set(active: ActiveWorkout | undefined): void;
+}
+
+/** A store that can be used offline: changes wait on the device until they can be sent. */
+export interface SyncedStore {
+  waiting(): number;
+  sync(): Promise<void>;
+}
 
 export interface ReceiptImageStore {
   /** Stores the image and returns an id usable later to retrieve it. */

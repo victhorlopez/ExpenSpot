@@ -86,6 +86,9 @@ export const ERROR_TEXT = {
   comdirectRelayFailed: 'comdirect relay failed: {reason}',
   comdirectRelayEmpty: 'comdirect relay returned nothing.',
 
+  routineEmpty: 'Add at least one workout',
+  workoutNameRequired: 'Every workout needs a name',
+
   sessionExpired: 'Your Google session expired. Sign in again to keep saving.',
   googleSignInLoad: 'Could not load Google sign-in. Check your connection or ad blocker.',
   googleSignInCancelled: 'Sign-in was cancelled.',

@@ -77,6 +77,9 @@ export const createI18n = (language: Language) => {
     monthLabel,
     periodLabel: (p: Period) =>
       p.from === p.to ? monthLabel(p.from, 'long') : `${monthLabel(p.from)} – ${monthLabel(p.to)}`,
+    /** "Mon", and the day's number next to it in the calendar. */
+    weekdayLabel: (iso: string) => capitalise(date(iso, { weekday: 'short' })),
+    fullDayLabel: (iso: string) => capitalise(date(iso, { weekday: 'long', day: 'numeric', month: 'long' })),
     dayLabel: (iso: string) => date(iso, { day: 'numeric', month: 'short' }),
     dateLabel: (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' }),
     dateTimeLabel: (iso: string) => new Date(iso).toLocaleString(locale),

@@ -1,7 +1,8 @@
 # MaxiSpot
 
 Personal apps that run in your browser and keep your data in a spreadsheet in your own Google Drive:
-**ExpenSpot** tracks your expenses, and **FitSpot**, still being built, is for weight, diet and training.
+**ExpenSpot** tracks your expenses, and **FitSpot**, still being built, is for training, weight and diet.
+FitSpot has training so far.
 The button with the app's name, at the top of the menu, changes between them. The repository, the web
 address and the spreadsheet are called ExpenSpot.
 
@@ -34,6 +35,17 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 | ![List of transactions with their categories](docs/images/transactions.png) | ![Grocery spending by category](docs/images/shopping.png) |
 | **Budgets** | **On a phone** |
 | ![Budgets and how much of each is used](docs/images/budgets.png) | <img src="docs/images/phone-transactions.png" alt="Transactions on a phone" width="260"> |
+
+## FitSpot features
+
+- **Routine:** start from a split (Push/Pull/Legs, Upper/Lower, Full body or your own) and choose how often to
+  rest. Rest days only go in between the workouts, so the routine is not tied to weekdays. Everything can be edited.
+- **Weekly calendar:** what to train each day. If you rest on a training day, the workouts after it move by one day.
+- **Doing a workout:** one weight per exercise and a button for each set, next to what you did last time.
+- **Offline:** once you have opened the app signed in on a device, training works there without a connection.
+  Changes wait on the device and go to your spreadsheet the next time you are online and signed in. If the
+  same thing was changed in two places, the one sent last stays. Signing out removes the copy from the
+  device, except an unfinished workout and changes not sent yet.
 
 ### Where your data goes
 

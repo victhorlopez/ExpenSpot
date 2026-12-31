@@ -58,7 +58,21 @@
 .preview .turned-3 { transform: rotate(270deg); }
 .phototan { max-width: 100%; image-rendering: pixelated; justify-self: center; }
 
+/* Doing a workout: weight, reps and a button that is easy to hit. */
+.set-form { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 0.75rem; align-items: end; max-width: 36rem; }
+.set-form > * { min-width: 0; }
+/* A routine: each exercise is a row, or a block on phones. */
+.workout-head { display: flex; justify-content: space-between; align-items: end; gap: 0.75rem; }
+.workout-head > :first-child { flex: 1; max-width: 24rem; }
+.workout-head > :last-child { white-space: nowrap; }
+.exercise-edit { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.35rem 0.75rem; align-items: end; }
+.exercise-edit > .row { grid-column: 1 / -1; }
+
 @media (max-width: 767.98px) {
+  .set-form { grid-template-columns: 1fr 1fr; }
+  .set-form > :last-child { grid-column: 1 / -1; }
+  .exercise-edit { grid-template-columns: 1fr 1fr; padding-bottom: 0.75rem; }
+  .exercise-edit > :first-child { grid-column: 1 / -1; }
   .page, .dashboard, .grid-2, .kpis { gap: 1rem; }
   /* Title and add, search and Filters, then the month; everything else waits behind Filters. */
   .tx-head { grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem 0.5rem; align-items: center; }

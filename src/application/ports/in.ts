@@ -1,4 +1,6 @@
 // Driving ports: use cases offered to the outside world (UI, tests, ...).
+import type { ActiveWorkout, Frequency, Routine, TrainingSession } from '../../domain/training';
+import type { Split } from '../../domain/trainingTemplates';
 import type { Account, AccountInput } from '../../domain/account';
 import type { Analytics } from '../../domain/analytics';
 import type { Category, CategoryInput } from '../../domain/category';
@@ -280,4 +282,37 @@ export interface HeldApartSummary {
 export interface AnalyticsUseCases {
   sources(): SourceInfo[];
   dashboard(sourceId: string, period: Period): Promise<DashboardModel>;
+}
+
+export interface NewRoutineInput extends Frequency {
+  readonly split: Split;
+  readonly startDate: string;
+}
+
+/** FitSpot's training: the routine that fills the calendar, and what was done. */
+export interface TrainingUseCases {
+  routine(): Promise<Routine | undefined>;
+  /** Makes a routine from a split, in place of the one there is. */
+  create(input: NewRoutineInput): Promise<Routine>;
+  save(routine: Routine): Promise<Routine>;
+  /** The log of what was done stays. */
+  remove(): Promise<void>;
+  /** Rests on a training day, moving the rest of the routine by one day, or undoes that. */
+  setExtraRest(date: string, rest: boolean): Promise<void>;
+  sessions(): Promise<TrainingSession[]>;
+  removeSession(date: string): Promise<void>;
+
+  /** The workout being done, if any. It and its changes are kept on the device. */
+  active(): ActiveWorkout | undefined;
+  /** Starts the workout of a day, or opens what was saved for it to change it. */
+  start(date: string): Promise<ActiveWorkout>;
+  change(active: ActiveWorkout): void;
+  /** Saves it as done, in place of what was saved for that day. */
+  finish(): Promise<void>;
+  discard(): void;
+
+  /** Changes on this device that are not in the spreadsheet yet. */
+  waiting(): number;
+  /** Sends them; what cannot be sent now stays waiting. */
+  sync(): Promise<void>;
 }

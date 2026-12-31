@@ -17,7 +17,10 @@ import { GeminiReceiptParser } from '../adapters/out/gemini/GeminiReceiptParser'
 import { shrinkImage } from '../adapters/out/gemini/shrinkImage';
 import { geminiViaAppsScript, geminiViaDevProxy } from '../adapters/out/gemini/transports';
 import { IndexedDbPendingScanStore } from '../adapters/out/local/IndexedDbPendingScanStore';
+import { DeviceCopyStore, forgetDeviceCopy, hasDeviceCopy } from '../adapters/out/local/DeviceCopyStore';
+import { LocalActiveWorkoutStore } from '../adapters/out/local/LocalActiveWorkoutStore';
 import { LocalPendingApprovalStore } from '../adapters/out/local/LocalPendingApprovalStore';
+import { InMemoryActiveWorkoutStore } from '../adapters/out/memory/InMemoryActiveWorkoutStore';
 import { InMemoryPendingScanStore } from '../adapters/out/memory/InMemoryPendingScanStore';
 import type {
   AccountUseCases,
@@ -29,6 +32,7 @@ import type {
   CategoryUseCases,
   ExpenseUseCases,
   ReceiptUseCases,
+  TrainingUseCases,
 } from '../application/ports/in';
 import type {
   AccountRepository,
@@ -43,6 +47,8 @@ import type {
   ReceiptCorrectionRepository,
   ReceiptLineRepository,
   ReceiptParser,
+  RoutineRepository,
+  TrainingLogRepository,
 } from '../application/ports/out';
 import { ReceiptParserUnavailableError } from '../application/ports/out';
 import { AccountService } from '../application/services/AccountService';
@@ -54,6 +60,7 @@ import { BankApprovalService } from '../application/services/BankApprovalService
 import { BankImportService } from '../application/services/BankImportService';
 import { ExpenseService } from '../application/services/ExpenseService';
 import { ReceiptService } from '../application/services/ReceiptService';
+import { TrainingService } from '../application/services/TrainingService';
 import { ExpensesSource } from '../application/sources/ExpensesSource';
 import { ShoppingSource } from '../application/sources/ShoppingSource';
 import { DEFAULT_PRODUCT_CATEGORIES } from '../domain/productCategory';
@@ -69,6 +76,9 @@ export interface AppServices {
   analytics: AnalyticsUseCases;
   rules: CategoryRuleUseCases;
   alerts: CategoryAlertUseCases;
+  training: TrainingUseCases;
+  /** True when training works from this device's copy, without the spreadsheet. */
+  trainingOffline: boolean;
   /** True when showing generated sample data that is never saved. */
   demo: boolean;
   /** Link to the Google spreadsheet holding the data, when signed in. */
@@ -90,6 +100,8 @@ export interface Stores {
   categories: CustomCategoryRepository;
   rules: CategoryRuleRepository;
   alerts: CategoryAlertRepository;
+  routines: RoutineRepository;
+  trainingLog: TrainingLogRepository;
 }
 
 /** What signing in with Google provides: Sheets-backed stores plus the token for the comdirect relay. */
@@ -97,6 +109,7 @@ export interface GoogleData {
   stores: Stores;
   sheetUrl: string;
   accessToken: string;
+  email: string;
 }
 
 const localStores = (profile: string): Stores => ({
@@ -110,10 +123,12 @@ const localStores = (profile: string): Stores => ({
   categories: new LocalStorageRecordStore(`expenspot:${profile}:categories`),
   rules: new LocalStorageRecordStore(`expenspot:${profile}:category-rules`),
   alerts: new LocalStorageRecordStore(`expenspot:${profile}:category-alerts`),
+  routines: new LocalStorageRecordStore(`expenspot:${profile}:training-routine`),
+  trainingLog: new LocalStorageRecordStore(`expenspot:${profile}:training-log`),
 });
 
 const demoStores = (): Stores => {
-  const { accounts, expenses, lines, alerts } = demoData(new Date());
+  const { accounts, expenses, lines, alerts, routine, trainingLog } = demoData(new Date());
   return {
     accounts: new InMemoryRecordStore(accounts),
     expenses: new InMemoryRecordStore(expenses),
@@ -125,6 +140,8 @@ const demoStores = (): Stores => {
     categories: new InMemoryRecordStore(),
     rules: new InMemoryRecordStore(),
     alerts: new InMemoryRecordStore(alerts),
+    routines: new InMemoryRecordStore([routine]),
+    trainingLog: new InMemoryRecordStore(trainingLog),
   };
 };
 
@@ -139,6 +156,8 @@ const TABS = {
   categories: 'Categories',
   rules: 'CategoryRules',
   alerts: 'CategoryAlerts',
+  routines: 'TrainingRoutine',
+  trainingLog: 'TrainingLog',
 } as const;
 const PROFILE_TAB = 'Profile';
 
@@ -160,6 +179,8 @@ export const openSheetFileStores = async (): Promise<Stores> => {
     categories: store(TABS.categories),
     rules: store(TABS.rules),
     alerts: store(TABS.alerts),
+    routines: store(TABS.routines),
+    trainingLog: store(TABS.trainingLog),
   };
 };
 
@@ -185,6 +206,8 @@ export const openGoogleStores = async (
     categories: new SheetsRecordStore(sheets, TABS.categories, data[TABS.categories]),
     rules: new SheetsRecordStore(sheets, TABS.rules, data[TABS.rules]),
     alerts: new SheetsRecordStore(sheets, TABS.alerts, data[TABS.alerts]),
+    routines: new SheetsRecordStore(sheets, TABS.routines, data[TABS.routines]),
+    trainingLog: new SheetsRecordStore(sheets, TABS.trainingLog, data[TABS.trainingLog]),
   };
 
   const sheetIsEmpty = names.every((t) => data[t].length <= 1);
@@ -198,7 +221,7 @@ export const openGoogleStores = async (
   }
 
   await sheets.writeTab(PROFILE_TAB, profileRows(session, data[PROFILE_TAB]));
-  return { stores, sheetUrl: sheets.url, accessToken: session.accessToken };
+  return { stores, sheetUrl: sheets.url, accessToken: session.accessToken, email: session.user.email };
 };
 
 /** Key/value rows describing the account; firstSignIn is kept from the existing tab. */
@@ -220,7 +243,15 @@ export const createServices = ({
   demo = false,
   google,
   sheetFile,
-}: { profile?: string; demo?: boolean; google?: GoogleData; sheetFile?: Stores } = {}): AppServices => {
+  lastEmail,
+}: {
+  profile?: string;
+  demo?: boolean;
+  google?: GoogleData;
+  sheetFile?: Stores;
+  /** Who used the app last, when not signed in: their training goes on offline. */
+  lastEmail?: string | null;
+} = {}): AppServices => {
   const stores = sheetFile ?? (demo ? demoStores() : (google?.stores ?? localStores(profile)));
   const categories = new StaticCategoryRepository(undefined, stores.categories);
   const productCategories = new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES);
@@ -257,6 +288,7 @@ export const createServices = ({
     categories: new CategoryService({ categories, expenses: stores.expenses, rules: stores.rules, alerts: stores.alerts }),
     rules: new CategoryRuleService({ rules: stores.rules, categories, expenses: stores.expenses, ids }),
     alerts: new CategoryAlertService({ alerts: stores.alerts, categories, expenses: stores.expenses, ids }),
+    ...training(stores, { demo: demo || !!sheetFile, profile, google, lastEmail }),
     receipts: new ReceiptService({
       parser: receiptParser(google, relayScript),
       pending: demo || sheetFile ? new InMemoryPendingScanStore() : new IndexedDbPendingScanStore(),
@@ -296,6 +328,36 @@ export const createServices = ({
     sheetUrl: demo ? undefined : google?.sheetUrl,
     scanning: __GEMINI_DEV_PROXY__ || (google && relayScript) ? 'ready' : relayScript ? 'sign-in' : 'not-configured',
   };
+};
+
+const trainingKeys = (owner: string) => ({
+  routines: `expenspot:fit:${owner}:routine`,
+  log: `expenspot:fit:${owner}:log`,
+  active: `expenspot:fit:${owner}:active`,
+});
+
+/** Signing out leaves nothing behind, except workouts that are unfinished or never reached the spreadsheet. */
+export const forgetTrainingOnDevice = (email: string): void => {
+  const keys = trainingKeys(email);
+  forgetDeviceCopy(keys.routines);
+  forgetDeviceCopy(keys.log);
+};
+
+/** Training is used in the gym, so it keeps a copy on the device that works without a connection or sign-in. */
+const training = (
+  stores: Stores,
+  { demo, profile, google, lastEmail }: { demo: boolean; profile: string; google?: GoogleData; lastEmail?: string | null },
+): Pick<AppServices, 'training' | 'trainingOffline'> => {
+  const owner = google?.email ?? lastEmail;
+  if (owner && (google || hasDeviceCopy(trainingKeys(owner).routines))) {
+    const keys = trainingKeys(owner);
+    const routines = new DeviceCopyStore(keys.routines, google?.stores.routines);
+    const log = new DeviceCopyStore(keys.log, google?.stores.trainingLog);
+    const active = new LocalActiveWorkoutStore(keys.active);
+    return { training: new TrainingService({ routines, log, active, synced: [routines, log] }), trainingOffline: !google };
+  }
+  const active = demo ? new InMemoryActiveWorkoutStore() : new LocalActiveWorkoutStore(trainingKeys(profile).active);
+  return { training: new TrainingService({ routines: stores.routines, log: stores.trainingLog, active }), trainingOffline: false };
 };
 
 /** Gemini through the relay when signed in, or the dev proxy in `npm run dev`. */
