@@ -40,18 +40,21 @@ export const FINANCE_FILE: SheetFile = {
   cacheKey: 'expenspot:google:spreadsheet',
   title: 'MaxiSpot - Finance',
   tabs: tabsOf(EXPENSE_PLACES),
+  version: 1,
 };
 export const FIT_FILE: SheetFile = {
   tag: { key: 'maxispot', value: 'fit' },
   cacheKey: 'expenspot:google:fit',
   title: 'MaxiSpot - Fit',
   tabs: tabsOf(FIT_PLACES),
+  version: 1,
 };
 export const SETTINGS_FILE: SheetFile = {
   tag: { key: 'maxispot', value: 'settings' },
   cacheKey: 'expenspot:google:settings',
   title: 'MaxiSpot - Settings',
   tabs: [SETTINGS_TAB, PROFILE_TAB],
+  version: 1,
 };
 const FINANCE_SETTLED = { from: 'ExpenSpot', to: FINANCE_FILE.title, done: { key: 'maxispot', value: 'finance' } };
 /** On FitSpot's file once everything from before is in it. */

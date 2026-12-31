@@ -25,6 +25,7 @@ export const ca: SharedMessages = {
     oneApp: 'Almenys una aplicació ha d’estar activada.',
     settingsWaiting: 'Desat en aquest dispositiu. Arribarà als altres quan tinguis connexió i la sessió iniciada.',
     openFailed: 'No s’han pogut obrir les teves dades.',
+    reload: 'Torna a carregar',
     tryAgain: 'Torna-ho a provar',
     settingsFailed: 'No s’ha pogut obrir la teva configuració a Google Drive i es fa servir la d’aquest dispositiu.',
   },
@@ -65,6 +66,7 @@ export const ca: SharedMessages = {
     googleProfile: 'No s’ha pogut llegir el teu perfil de Google ({status}).',
     googleApi: 'Error {status} de l’API de Google: {reason}',
     appsScriptApi: 'Error {status} de l’API d’Apps Script: {reason}',
+    fileNewer: 'Aquest full es va desar amb una versió més nova de MaxiSpot. Torna a carregar aquesta pàgina per obtenir-la. Fins aleshores no s’hi desa res.',
     moveIncomplete: 'Les teves dades no han arribat completes al full nou i encara no es fa servir. No s’ha esborrat res: torna-ho a provar.',
   },
 };

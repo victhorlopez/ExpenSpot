@@ -21,7 +21,15 @@ export interface SheetFile {
   /** Its name when it is created; the user may change it. */
   readonly title: string;
   readonly tabs: readonly string[];
+  /**
+   * How its data is written, as a whole number. Raise it with a change that an older version of the app
+   * would misread or damage; a new optional column is not one. An older app then leaves the file alone.
+   */
+  readonly version: number;
 }
+
+/** Hidden on each file: the highest version that wrote to it. A file without it is from version 1. */
+const VERSION_KEY = 'version';
 
 const FOLDER = { title: 'MaxiSpot', tag: { key: 'maxispot', value: 'folder' } };
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
@@ -46,8 +54,16 @@ export class SessionExpiredError extends SharedError {
   }
 }
 
+/** The file was written by a newer version of the app than this one. */
+export class NewerFileError extends SharedError {
+  constructor() {
+    super('fileNewer');
+  }
+}
+
 export class SheetsClient {
   private known?: Tab[];
+  private knownInfo?: Promise<DriveInfo>;
 
   private constructor(
     private readonly token: string,
@@ -61,6 +77,7 @@ export class SheetsClient {
   /** Opens a spreadsheet, creating it (with every tab) on first use. */
   static async open(token: string, ownerEmail: string, file: SheetFile): Promise<SheetsClient> {
     const existing = await SheetsClient.openExisting(token, ownerEmail, file);
+    if (existing) await existing.claim(file.version);
     const client = existing ?? new SheetsClient(token, await createFile(token, file));
     await client.ensureTabs(file.tabs, !existing);
     localStorage.setItem(cacheKeyOf(file, ownerEmail), client.spreadsheetId);
@@ -73,7 +90,7 @@ export class SheetsClient {
     if (cached) {
       const client = new SheetsClient(token, cached);
       try {
-        await client.tabNames();
+        await Promise.all([client.tabNames(), client.info()]);
         return client;
       } catch (e) {
         // The id of a file that was deleted: forget it and look again.
@@ -89,6 +106,13 @@ export class SheetsClient {
     return (await this.tabs()).map((t) => t.title);
   }
 
+  /** Before anything is written: stops when the file is newer than the app, and marks an older one as this version's. */
+  private async claim(version: number): Promise<void> {
+    const mark = (await this.info()).appProperties?.[VERSION_KEY];
+    if (Number(mark ?? 1) > version) throw new NewerFileError();
+    if (mark !== String(version)) await this.setTag({ key: VERSION_KEY, value: String(version) });
+  }
+
   /** A hidden mark set earlier with setTag. */
   async tagOf(key: string): Promise<string | undefined> {
     return (await this.info()).appProperties?.[key];
@@ -96,6 +120,7 @@ export class SheetsClient {
 
   async setTag({ key, value }: DriveTag): Promise<void> {
     await api(this.token, `${DRIVE}/${this.spreadsheetId}`, { method: 'PATCH', body: JSON.stringify({ appProperties: { [key]: value } }) });
+    this.knownInfo = undefined;
   }
 
   /**
@@ -164,8 +189,9 @@ export class SheetsClient {
     });
   }
 
+  /** Asked for once, until a mark is set. */
   private info(): Promise<DriveInfo> {
-    return api<DriveInfo>(this.token, `${DRIVE}/${this.spreadsheetId}?fields=${INFO}`);
+    return (this.knownInfo ??= api<DriveInfo>(this.token, `${DRIVE}/${this.spreadsheetId}?fields=${INFO}`));
   }
 
   /** Asked for once, until tabs are added. */
@@ -208,10 +234,10 @@ const find = async (token: string, tag: DriveTag): Promise<DriveInfo | undefined
 };
 
 /** Tagged in the same request that makes it, so a file is never left behind without its tag. */
-const create = (token: string, { title, tag }: { title: string; tag: DriveTag }, mimeType: string, parents?: string[]) =>
+const create = (token: string, { title, tag, version }: { title: string; tag: DriveTag; version?: number }, mimeType: string, parents?: string[]) =>
   api<DriveInfo>(token, `${DRIVE}?fields=${INFO}`, {
     method: 'POST',
-    body: JSON.stringify({ name: title, mimeType, parents, appProperties: { [tag.key]: tag.value } }),
+    body: JSON.stringify({ name: title, mimeType, parents, appProperties: { [tag.key]: tag.value, ...(version && { [VERSION_KEY]: String(version) }) } }),
   });
 
 const createFile = async (token: string, file: SheetFile): Promise<string> =>

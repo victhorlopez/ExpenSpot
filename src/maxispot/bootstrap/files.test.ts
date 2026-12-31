@@ -150,6 +150,47 @@ describe('the file from before', () => {
   });
 });
 
+describe('the version of a file', () => {
+  const OPEN = [[FINANCE_FILE, openFinanceFile], [FIT_FILE, openFitFile], [SETTINGS_FILE, openSettingsFile]] as const;
+
+  it('is marked on new files, and on those from before there were versions', async () => {
+    const old = addOldFile();
+    for (const [, open] of OPEN) await open(signIn());
+    await settled();
+    expect(old.appProperties).toEqual({ expenspot: 'v1', maxispot: 'finance', version: '1' });
+    for (const { title } of [FIT_FILE, SETTINGS_FILE]) expect(google.named(title).appProperties.version).toBe('1');
+  });
+
+  it.each(OPEN)('keeps the app away from a newer file: %o', async ({ title }, open) => {
+    await open(signIn());
+    await new Promise((r) => setTimeout(r)); // the name and folder of the finance file
+    const file = google.named(title);
+    file.appProperties.version = '2';
+    file.tabs.pop(); // not even a missing tab is added
+    const before = structuredClone(file);
+    google.requests.length = 0;
+    await expect(open(signIn())).rejects.toMatchObject({ code: 'fileNewer' });
+    vi.stubGlobal('localStorage', fakeStorage()); // another device
+    await expect(open(signIn())).rejects.toMatchObject({ code: 'fileNewer' });
+    expect(file).toEqual(before);
+    expect(google.requests.filter((r) => !r.startsWith('GET'))).toEqual([]);
+  });
+
+  it('keeps weights waiting on the device until the app is new enough', async () => {
+    const fit = (google?: Awaited<ReturnType<typeof openFitFile>>) =>
+      createFitServices({ stores: google?.stores ?? openFitStores(localStore), profile: 'personal', demo: false, google, lastEmail: EMAIL });
+    await fit(await openFitFile(signIn())).fitSync.sync();
+    const file = google.named(FIT_FILE.title);
+    file.appProperties.version = '2';
+    await expect(openFitFile(signIn())).rejects.toMatchObject({ code: 'fileNewer' });
+    await fit().health.save({ time: '2027-01-01T06:30:00.000Z', kg: 63.9 });
+    expect(fitChangesWaiting(EMAIL)).toBe(true);
+    file.appProperties.version = '1'; // as good as a newer app
+    await fit(await openFitFile(signIn())).fitSync.sync();
+    expect(google.rows(FIT_FILE.title, 'Weights')).toHaveLength(2);
+  });
+});
+
 describe('the files', () => {
   it('do not need each other', async () => {
     const old = addOldFile();

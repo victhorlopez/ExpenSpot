@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { GoogleSession } from '../../shared/adapters/google/GoogleAuth';
+import { NewerFileError } from '../../shared/adapters/google/SheetsClient';
 import type { OpenFile } from './files';
 
 export interface AppFile<S> {
@@ -28,7 +29,7 @@ export const oncePerSession = <T>(open: (session: GoogleSession) => Promise<T>) 
 
 /**
  * One app's spreadsheet, opened when it is first wanted and kept from then on. A new session for the
- * same person opens it again, and the previous one stays in use meanwhile. `open` must not change
+ * same person opens it again, and the previous one stays in use meanwhile, unless it turns out to be newer than the app. `open` must not change
  * between renders, and open once per session.
  */
 export const useAppFile = <S>(
@@ -51,7 +52,12 @@ export const useAppFile = <S>(
     let cancelled = false;
     open(session).then(
       (f) => !cancelled && (setFile(f), setError(undefined)),
-      (e: Error) => !cancelled && setError(e),
+      (e: Error) => {
+        if (cancelled) return;
+        setError(e);
+        // Opened before another device wrote to it with a newer version: saving now could damage it.
+        if (e instanceof NewerFileError) setFile(undefined);
+      },
     );
     return () => {
       cancelled = true;

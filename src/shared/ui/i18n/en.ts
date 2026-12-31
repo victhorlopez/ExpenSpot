@@ -30,6 +30,7 @@ export const en = {
     oneApp: 'At least one app stays on.',
     settingsWaiting: 'Saved on this device. They reach your other devices once you are online and signed in.',
     openFailed: 'Could not open your data.',
+    reload: 'Reload',
     tryAgain: 'Try again',
     settingsFailed: 'Could not open your settings in Google Drive, so this device’s are used.',
   },

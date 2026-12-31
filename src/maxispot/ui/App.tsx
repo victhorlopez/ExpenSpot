@@ -8,7 +8,7 @@ import { ExpenseServicesProvider } from '../../financespot/ui/ServicesContext';
 import { FitNav, fitRoutes, useFitOfflineText } from '../../fitspot/ui/FitApp';
 import { FitServicesProvider } from '../../fitspot/ui/ServicesContext';
 import { useFitSync } from '../../fitspot/ui/useFitSync';
-import { SessionExpiredError } from '../../shared/adapters/google/SheetsClient';
+import { NewerFileError, SessionExpiredError } from '../../shared/adapters/google/SheetsClient';
 import { LANGUAGES, type Language } from '../../shared/ui/i18n/i18n';
 import { useI18n } from '../../shared/ui/i18n/useI18n';
 import { openSettingsFile } from '../bootstrap/files';
@@ -52,6 +52,8 @@ const AppBanner = ({ account, app, own, demoText }: { account: GoogleAccount; ap
         <span><strong>{t.shell.openFailed}</strong> {errorText(app.error)}</span>
         {app.error instanceof SessionExpiredError ? (
           <Button variant="outlined" size="sm" onClick={signIn}>{t.account.signIn}</Button>
+        ) : app.error instanceof NewerFileError ? (
+          <Button variant="outlined" size="sm" onClick={() => location.reload()}>{t.shell.reload}</Button>
         ) : (
           <Button variant="outlined" size="sm" onClick={app.retry}>{t.shell.tryAgain}</Button>
         )}
@@ -162,7 +164,7 @@ export const App = ({ sampleData, sheetFile }: { sampleData: boolean; sheetFile?
   const frame: Frame = { account, settings, apps };
   const page = () => {
     if (pathname === SETTINGS_PATH)
-      return <SettingsPage settings={settings} problems={settingsFile.file?.problems() ?? []} sheetUrl={settingsFile.file?.sheetUrl} failed={!!settingsFile.error} onRetry={settingsFile.retry} />;
+      return <SettingsPage settings={settings} problems={settingsFile.file?.problems() ?? []} sheetUrl={settingsFile.file?.sheetUrl} error={settingsFile.error} onRetry={settingsFile.retry} />;
     if (pathname === HOME_PATH)
       return (
         <AppLauncher

@@ -89,6 +89,10 @@ app afterwards, as it reads a file only when it opens it.
 - The app checks every row against a schema: the right columns, numbers, dates and known values. It leaves out
   the rows it cannot use, says which they are and why, and never changes or deletes them.
 
+Each file also has a hidden version number, `version` in `maxispot/bootstrap/files.ts`. Raise it with a change that
+an older version of the app would misread. A page or phone that still runs the older one then asks to be reloaded,
+and saves nothing to the file. This is checked when a file is opened, not in a page that already has it open.
+
 ## Try it
 
 With [Node.js](https://nodejs.org) 22 or later:

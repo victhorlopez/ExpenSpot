@@ -25,6 +25,7 @@ export const es: SharedMessages = {
     oneApp: 'Al menos una aplicación debe estar activada.',
     settingsWaiting: 'Guardado en este dispositivo. Llegará a los demás cuando tengas conexión y la sesión iniciada.',
     openFailed: 'No se han podido abrir tus datos.',
+    reload: 'Volver a cargar',
     tryAgain: 'Intentar de nuevo',
     settingsFailed: 'No se han podido abrir tus ajustes en Google Drive y se usan los de este dispositivo.',
   },
@@ -65,6 +66,7 @@ export const es: SharedMessages = {
     googleProfile: 'No se ha podido leer tu perfil de Google ({status}).',
     googleApi: 'Error {status} de la API de Google: {reason}',
     appsScriptApi: 'Error {status} de la API de Apps Script: {reason}',
+    fileNewer: 'Esta hoja se guardó con una versión más nueva de MaxiSpot. Vuelve a cargar esta página para obtenerla. Hasta entonces no se guarda nada en ella.',
     moveIncomplete: 'Tus datos no han llegado completos a la hoja nueva y aún no se usa. No se ha borrado nada: inténtalo de nuevo.',
   },
 };
