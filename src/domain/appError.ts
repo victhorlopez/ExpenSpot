@@ -23,6 +23,15 @@ export const ERROR_TEXT = {
   rulePattern: 'The rule needs some text to match',
   ruleRegex: 'Invalid regular expression: {reason}',
 
+  accountNameRequired: 'Account name is required',
+  accountNameTaken: 'An account named "{name}" already exists',
+  accountTypeTaken: 'You already have a {bank} {type} account',
+  accountLocked: 'The bank and type cannot be changed once the account has transactions',
+  accountPulled: 'An account with bank transactions cannot be deleted: a later pull would import them again',
+  accountSameTarget: 'Choose another account to move the transactions to',
+  accountUnknown: 'Unknown account: {id}',
+  accountNotManual: 'Only transactions added by hand can change account',
+
   amountZero: 'The amount cannot be zero',
   bankDateAmount: "The date and amount of a bank transaction are the bank's and cannot be changed",
   expenseNotFound: 'Expense not found: {id}',
@@ -54,7 +63,7 @@ export const ERROR_TEXT = {
   tanCancelled: 'TAN cancelled.',
   comdirectNoSession: 'comdirect returned no session.',
   comdirectNoTan: 'comdirect did not start a TAN challenge.',
-  comdirectNoAccount: 'No Girokonto found on this comdirect login.',
+  comdirectNoAccount: 'No {type} account found on this comdirect login.',
   comdirectLoginRejected:
     "comdirect rejected the login ({status} {reason}). Check Zugangsnummer and PIN, and client_id / client_secret (typed, or COMDIRECT_CLIENT_ID / COMDIRECT_CLIENT_SECRET in the relay's Script Properties).",
   comdirectLoginFailed: 'comdirect login failed ({status}): {reason}',

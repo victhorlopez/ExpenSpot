@@ -1,6 +1,7 @@
 // Driven ports: interfaces the application needs; adapters implement them.
 // Every persisted thing goes through a RecordStore so the backend (localStorage
 // today, Google Sheets later) can be swapped in bootstrap/container.ts alone.
+import type { Account, AccountType } from '../../domain/account';
 import { AppError, type ErrorCode, type ErrorParams } from '../../domain/appError';
 import type { BankSyncState } from '../../domain/bankSync';
 import type { Category } from '../../domain/category';
@@ -20,6 +21,7 @@ export interface RecordStore<T extends { readonly id: string }> {
   removeMany(ids: readonly string[]): Promise<void>;
 }
 
+export type AccountRepository = RecordStore<Account>;
 export type ExpenseRepository = RecordStore<Expense>;
 export type ReceiptLineRepository = RecordStore<ReceiptLineRecord>;
 export type ReceiptCorrectionRepository = RecordStore<ReceiptCorrection>;
@@ -83,9 +85,10 @@ export interface BankTransaction {
 
 /** One pulled transaction as stored in the BankTransactions tab. */
 export interface BankTransactionRecord {
-  /** `${connectorId}:${externalId}` */
+  /** `${connectorId}:${accountId}:${externalId}`; without the account in records from before accounts existed. */
   readonly id: string;
   readonly connectorId: string;
+  readonly accountId?: string;
   readonly externalId: string;
   readonly date: string;
   readonly amountCents: number;
@@ -120,11 +123,13 @@ export type TanHandler = (challenge: TanChallenge) => Promise<string | undefined
 export type PullProgress =
   | { step: 'login' }
   | { step: 'tan' }
-  | { step: 'account' }
+  | { step: 'account'; type: AccountType }
   | { step: 'fetching'; count: number };
 
 export interface ApiPullInput {
   kind: 'api';
+  /** Which of the accounts behind this login to read. */
+  accountType: AccountType;
   credentials: BankCredentials;
   tan: TanHandler;
   /** Fetch bookings on or after this date (YYYY-MM-DD); older ones are dropped. */

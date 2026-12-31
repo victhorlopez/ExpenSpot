@@ -1,3 +1,4 @@
+import type { Account } from '../domain/account';
 import { ALL_SPENDING_ID, type CategoryAlert } from '../domain/categoryAlerts';
 import type { Expense } from '../domain/expense';
 import { money } from '../domain/money';
@@ -25,13 +26,17 @@ const STORES = ['Lidl', 'REWE', 'EDEKA'];
 export const demoData = (today: Date) => {
   const rand = rng(42);
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
+  const accounts: Account[] = [
+    { id: 'demo-giro', name: 'comdirect', bankId: 'comdirect', type: 'giro' },
+    { id: 'demo-cash', name: 'Cash' },
+  ];
   const expenses: Expense[] = [];
   const lines: ReceiptLineRecord[] = [];
   let n = 0;
   const id = () => `demo-${++n}`;
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const add = (date: Date, description: string, cents: number, categoryId: string, merchant?: string) => {
-    const e: Expense = { id: id(), date: iso(date), description, merchant, amount: money(cents), categoryId, source: 'manual' };
+    const e: Expense = { id: id(), date: iso(date), description, merchant, amount: money(cents), categoryId, source: 'manual', accountId: description.startsWith('Cafe') ? 'demo-cash' : 'demo-giro' };
     expenses.push(e);
     return e;
   };
@@ -80,7 +85,7 @@ export const demoData = (today: Date) => {
         });
       }
       const total = ticketLines.reduce((s, l) => s + l.amountCents, 0);
-      expenses[expenses.length - 1] = { ...e, amount: money(-total), source: 'receipt' };
+      expenses[expenses.length - 1] = { ...e, amount: money(-total), source: 'receipt', accountId: undefined };
       lines.push(...ticketLines);
     }
   }
@@ -88,5 +93,5 @@ export const demoData = (today: Date) => {
     id: id(), categoryId, period: 'month', limitCents, warnAt: 0.8, createdAt: today.toISOString(),
   });
   const alerts = [budget(ALL_SPENDING_ID, 180000), budget('eating-out', 10000), budget('groceries', 40000)];
-  return { expenses, lines, alerts };
+  return { accounts, expenses, lines, alerts };
 };

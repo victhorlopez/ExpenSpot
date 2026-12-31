@@ -3,8 +3,10 @@ import type { CategoryAlert } from '../../domain/categoryAlerts';
 import { CategoryAlertService } from './CategoryAlertService';
 import { CategoryRuleService } from './CategoryRuleService';
 import { CategoryService } from './CategoryService';
+import type { Account } from '../../domain/account';
+import { AccountService } from './AccountService';
 import type { Category } from '../../domain/category';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InMemoryExpenseRepository } from '../../adapters/out/memory/InMemoryExpenseRepository';
 import { InMemoryImageStore } from '../../adapters/out/memory/InMemoryImageStore';
 import { StaticCategoryRepository } from '../../adapters/out/memory/StaticCategoryRepository';
@@ -31,6 +33,7 @@ const seqIds = () => {
 };
 
 const attachments = () => ({
+  accounts: new InMemoryRecordStore<Account>(),
   lines: new InMemoryRecordStore<ReceiptLineRecord>(),
   bankTransactions: new InMemoryRecordStore<BankTransactionRecord>(),
 });
@@ -500,10 +503,13 @@ describe('BankImportService', () => {
     supports: ['file', 'api'],
     fetchTransactions: async (input) => (seen.push(input), txs),
   });
+  const ACCOUNT: Account = { id: 'acc', name: 'Fake', bankId: 'fake', type: 'giro' };
   const setup = (connector = fake(), expenses = new InMemoryExpenseRepository()) => {
     const sync = new InMemoryRecordStore<BankSyncState>();
     const raw = new InMemoryRecordStore<BankTransactionRecord>();
+    const accounts = new InMemoryRecordStore<Account>([ACCOUNT, { id: 'tg', name: 'Savings', bankId: 'fake', type: 'savings' }]);
     const svc = new BankImportService([connector], {
+      accounts,
       expenses,
       sync,
       raw,
@@ -511,7 +517,7 @@ describe('BankImportService', () => {
       ids: seqIds(),
       now: () => new Date('2026-12-29T10:00:00Z'),
     });
-    return { svc, sync, raw, expenses };
+    return { svc, sync, raw, expenses, accounts };
   };
   const creds = { username: 'u', password: 'p', clientId: 'c', clientSecret: 's' };
   const noTan = async () => undefined;
@@ -519,19 +525,19 @@ describe('BankImportService', () => {
   it('imports, classifies by keyword and skips duplicates on re-import', async () => {
     const { svc, expenses, raw } = setup();
     const input = { kind: 'file' as const, file: new File([''], 'x.csv') };
-    expect(await svc.import('fake', input)).toEqual({ imported: 2, skippedDuplicates: 0, matchedTickets: 0 });
-    expect(await svc.import('fake', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
+    expect(await svc.import('acc', input)).toEqual({ imported: 2, skippedDuplicates: 0, matchedTickets: 0 });
+    expect(await svc.import('acc', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
     expect((await expenses.list()).map((e) => e.categoryId)).toEqual(['subscriptions', 'income']);
-    expect((await raw.list()).map((r) => r.id)).toEqual(['fake:a', 'fake:b']);
+    expect((await raw.list()).map((r) => r.id)).toEqual(['fake:acc:a', 'fake:acc:b']);
   });
 
   it('does not bring back a bank transaction the user deleted', async () => {
     const { svc, expenses, raw } = setup();
     const input = { kind: 'file' as const, file: new File([''], 'x.csv') };
-    await svc.import('fake', input);
+    await svc.import('acc', input);
     const expenseSvc = new ExpenseService(expenses, new StaticCategoryRepository(), seqIds(), undefined, { ...attachments(), bankTransactions: raw });
     await expenseSvc.remove((await expenses.list()).find((e) => e.externalId === 'a')!.id);
-    expect(await svc.import('fake', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
+    expect(await svc.import('acc', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
     expect((await expenses.list()).map((e) => e.externalId)).toEqual(['b']);
   });
 
@@ -543,14 +549,14 @@ describe('BankImportService', () => {
     });
     const { svc } = setup(fake(), expenses);
     const input = { kind: 'file' as const, file: new File([''], 'x.csv') };
-    expect(await svc.import('fake', input)).toEqual({ imported: 2, skippedDuplicates: 0, matchedTickets: 1 });
+    expect(await svc.import('acc', input)).toEqual({ imported: 2, skippedDuplicates: 0, matchedTickets: 1 });
     const all = await expenses.list();
     expect(all).toHaveLength(2);
     expect(all.find((e) => e.id === 'ticket')).toMatchObject({
       date: '2026-12-01', description: 'Abo 123', merchant: 'Netflix', categoryId: 'fun',
-      source: 'bank:fake', externalId: 'a', receiptImageId: 'img',
+      source: 'bank:fake', accountId: 'acc', externalId: 'a', receiptImageId: 'img',
     });
-    expect(await svc.import('fake', input)).toMatchObject({ imported: 0, matchedTickets: 0 });
+    expect(await svc.import('acc', input)).toMatchObject({ imported: 0, matchedTickets: 0 });
     expect(await expenses.list()).toHaveLength(2);
   });
 
@@ -561,7 +567,7 @@ describe('BankImportService', () => {
       categoryId: 'fun', source: 'receipt',
     });
     const { svc } = setup(fake(), expenses);
-    expect((await svc.import('fake', { kind: 'file', file: new File([''], 'x.csv') })).matchedTickets).toBe(0);
+    expect((await svc.import('acc', { kind: 'file', file: new File([''], 'x.csv') })).matchedTickets).toBe(0);
     expect(await expenses.list()).toHaveLength(3);
   });
 
@@ -572,7 +578,7 @@ describe('BankImportService', () => {
       categoryId: 'shopping', source: 'manual',
     });
     const { svc } = setup(fake(), expenses);
-    await svc.pull('fake', creds, noTan);
+    await svc.pull('acc', creds, noTan);
     const byExt = Object.fromEntries((await expenses.list()).map((e) => [e.externalId, e.categoryId]));
     expect(byExt).toMatchObject({ a: 'shopping', b: 'income' });
   });
@@ -580,46 +586,157 @@ describe('BankImportService', () => {
   it('pulls the last year first, then only since the last booking, and records the pull', async () => {
     const seen: BankImportInput[] = [];
     const { svc, sync } = setup(fake(seen));
-    expect((await svc.status('fake')).stale).toBe(true);
-    await svc.pull('fake', creds, noTan);
-    await svc.pull('fake', creds, noTan);
+    expect((await svc.status('acc')).stale).toBe(true);
+    await svc.pull('acc', creds, noTan);
+    await svc.pull('acc', creds, noTan);
     expect(seen.map((i) => (i.kind === 'api' ? i.earliest : ''))).toEqual(['2025-12-29', '2026-11-29']);
     expect(await sync.list()).toEqual([
-      { id: 'fake', lastPulledAt: '2026-12-29T10:00:00.000Z', lastBookingDate: '2026-12-02' },
+      { id: 'acc', lastPulledAt: '2026-12-29T10:00:00.000Z', lastBookingDate: '2026-12-02' },
     ]);
-    expect(await svc.status('fake')).toMatchObject({ ageDays: 0, stale: false });
+    expect(await svc.status('acc')).toMatchObject({ ageDays: 0, stale: false });
   });
 
   it('re-reads older history on request without duplicating known bookings', async () => {
     const seen: BankImportInput[] = [];
     const { svc, sync } = setup(fake(seen));
-    await svc.pull('fake', creds, noTan);
-    const again = await svc.pull('fake', creds, noTan, undefined, 730);
+    await svc.pull('acc', creds, noTan);
+    const again = await svc.pull('acc', creds, noTan, undefined, 730);
     expect(seen[1]).toMatchObject({ earliest: '2024-12-29' });
     expect(again.imported).toBe(0);
     expect((await sync.list())[0].lastBookingDate).toBe('2026-12-02');
   });
 
   it('runs only one pull at a time and records nothing when a pull fails', async () => {
-    let release!: () => void;
+    let release: (() => void) | undefined;
     const slow: BankConnector = { ...fake(), fetchTransactions: () => new Promise((r) => (release = () => r(txs))) };
     const { svc, sync } = setup(slow);
-    const first = svc.pull('fake', creds, noTan);
-    await expect(svc.pull('fake', creds, noTan)).rejects.toThrow('already running');
-    release();
+    const first = svc.pull('acc', creds, noTan);
+    await expect(svc.pull('acc', creds, noTan)).rejects.toThrow('already running');
+    await vi.waitFor(() => expect(release).toBeDefined());
+    release!();
     await first;
 
     const failing: BankConnector = { ...fake(), fetchTransactions: async () => Promise.reject(new Error('boom')) };
     const broken = setup(failing);
-    await expect(broken.svc.pull('fake', creds, noTan)).rejects.toThrow('boom');
+    await expect(broken.svc.pull('acc', creds, noTan)).rejects.toThrow('boom');
     expect(await broken.sync.list()).toEqual([]);
     expect(await sync.list()).toHaveLength(1);
+  });
+
+  it('keeps accounts apart: same reference, last pull and deleted transactions', async () => {
+    const seen: BankImportInput[] = [];
+    const { svc, expenses, raw, accounts } = setup(fake(seen));
+    await svc.pull('acc', creds, noTan);
+    const expenseSvc = new ExpenseService(expenses, new StaticCategoryRepository(), seqIds(), undefined, { ...attachments(), accounts, bankTransactions: raw });
+    await expenseSvc.remove((await expenses.list()).find((e) => e.externalId === 'a')!.id);
+    expect(await raw.list()).toHaveLength(2);
+
+    expect((await svc.status('tg')).ageDays).toBeNull();
+    expect((await svc.pull('tg', creds, noTan)).imported).toBe(2);
+    expect(seen.map((i) => i.kind === 'api' && [i.accountType, i.earliest])).toEqual([['giro', '2025-12-29'], ['savings', '2025-12-29']]);
+    expect((await expenses.list()).map((e) => `${e.accountId}:${e.externalId}`).sort()).toEqual(['acc:b', 'tg:a', 'tg:b']);
+    expect((await svc.pull('acc', creds, noTan)).imported).toBe(0);
+    expect((await svc.pull('tg', creds, noTan)).imported).toBe(0);
   });
 
   it('rejects unknown connectors and unsupported kinds', async () => {
     const { svc } = setup({ ...fake(), supports: ['file'] });
     await expect(svc.import('nope', { kind: 'file', file: new File([''], 'x') })).rejects.toThrow();
-    await expect(svc.pull('fake', creds, noTan)).rejects.toThrow('does not support api');
+    await expect(svc.pull('acc', creds, noTan)).rejects.toThrow('does not support api');
+  });
+});
+
+describe('AccountService', () => {
+  const setup = () => {
+    const expenses = new InMemoryExpenseRepository();
+    const sync = new InMemoryRecordStore<BankSyncState>();
+    const { accounts, bankTransactions: raw, lines } = attachments();
+    const ids = seqIds();
+    const svc = new AccountService({ accounts, expenses, sync, raw, ids });
+    const expenseSvc = new ExpenseService(expenses, new StaticCategoryRepository(), ids, undefined, { accounts, bankTransactions: raw, lines });
+    const connector: BankConnector = {
+      id: 'comdirect', displayName: 'comdirect', supports: ['api'],
+      fetchTransactions: async () => ['old', 'gone', 'new'].map((externalId) => ({ externalId, date: '2026-12-02', description: externalId, amountCents: -100, currency: 'EUR' })),
+    };
+    const banks = new BankImportService([connector], { accounts, expenses, sync, raw, categories: new StaticCategoryRepository(), ids });
+    return { svc, accounts, expenses, sync, raw, expenseSvc, banks };
+  };
+  /** What a pull from before accounts existed left behind; the user deleted "gone". */
+  const withOldData = async () => {
+    const s = setup();
+    await s.expenses.save({ id: 'e1', date: '2026-12-01', description: 'Old', amount: money(-100), categoryId: 'housing', source: 'bank:comdirect', externalId: 'old' });
+    await s.expenseSvc.add({ date: '2026-12-01', description: 'Cash', amountCents: -100 });
+    const rec = { connectorId: 'comdirect', date: '2026-12-01', amountCents: -100, currency: 'EUR', pulledAt: 'x' };
+    await s.raw.saveMany([
+      { ...rec, id: 'comdirect:old', externalId: 'old' },
+      { ...rec, id: 'comdirect:gone', externalId: 'gone', dismissedAt: 'x' },
+    ]);
+    await s.sync.save({ id: 'comdirect', lastPulledAt: '2026-12-20T00:00:00Z', lastBookingDate: '2026-12-01' });
+    return s;
+  };
+  const GIRO = { name: 'comdirect', bankId: 'comdirect', type: 'giro' } as const;
+  const creds = { username: 'u', password: 'p', clientId: '', clientSecret: '' };
+
+  it('links data pulled before accounts existed to the Girokonto, and only new bookings are imported after', async () => {
+    const { svc, expenses, sync, raw, banks } = await withOldData();
+    const savings = await svc.add({ name: 'Savings', bankId: 'comdirect', type: 'savings' });
+    expect((await svc.usage()).get(savings.id)).toMatchObject({ expenses: 0, pulled: false });
+
+    const giro = await svc.add(GIRO);
+    expect((await expenses.list()).map((e) => [e.description, e.accountId])).toEqual([['Old', giro.id], ['Cash', undefined]]);
+    expect((await raw.list()).every((t) => t.accountId === giro.id)).toBe(true);
+    expect(await sync.list()).toEqual([{ id: giro.id, lastPulledAt: '2026-12-20T00:00:00Z', lastBookingDate: '2026-12-01' }]);
+    expect(await banks.pull(giro.id, creds, async () => undefined)).toMatchObject({ imported: 1, skippedDuplicates: 2 });
+  });
+
+  it('finishes linking on the next pull if it was interrupted', async () => {
+    const { accounts, banks, expenses } = await withOldData();
+    await accounts.save({ id: 'g', ...GIRO });
+    expect(await banks.pull('g', creds, async () => undefined)).toMatchObject({ imported: 1 });
+    expect((await expenses.list()).filter((e) => e.accountId === 'g')).toHaveLength(2);
+  });
+
+  it('refuses empty or taken names and a second account of one type', async () => {
+    const { svc } = setup();
+    await svc.add(GIRO);
+    await expect(svc.add({ name: ' ' })).rejects.toThrow('required');
+    await expect(svc.add({ name: 'COMDIRECT' })).rejects.toThrow('already exists');
+    await expect(svc.add({ ...GIRO, name: 'Other' })).rejects.toThrow('already have a comdirect Girokonto');
+  });
+
+  it('fixes the bank and type once there are transactions, but not the name', async () => {
+    const { svc, expenseSvc } = setup();
+    const cash = await svc.add({ name: 'Cash' });
+    expect(await svc.update(cash.id, GIRO)).toMatchObject({ bankId: 'comdirect', type: 'giro' });
+    await expenseSvc.add({ date: '2026-12-01', description: 'x', amountCents: -1, accountId: cash.id });
+    await expect(svc.update(cash.id, { ...GIRO, type: 'savings' })).rejects.toThrow('cannot be changed');
+    expect((await svc.update(cash.id, { ...GIRO, name: 'Main' })).name).toBe('Main');
+  });
+
+  it('moves manual transactions on delete and keeps accounts with bank transactions', async () => {
+    const { svc, expenses, expenseSvc } = await withOldData();
+    const giro = await svc.add(GIRO);
+    const cash = await svc.add({ name: 'Cash' });
+    const e = await expenseSvc.add({ date: '2026-12-01', description: 'x', amountCents: -1, accountId: cash.id });
+    await expect(svc.remove(giro.id)).rejects.toThrow('cannot be deleted');
+    await svc.remove(cash.id, giro.id);
+    expect((await expenses.list()).find((x) => x.id === e.id)?.accountId).toBe(giro.id);
+    // Even with its bank transactions deleted, their records must stay.
+    await expenseSvc.remove('e1');
+    await expect(svc.remove(giro.id)).rejects.toThrow('cannot be deleted');
+  });
+
+  it('only lets transactions added by hand change account', async () => {
+    const { svc, expenseSvc } = await withOldData();
+    const giro = await svc.add(GIRO);
+    const cash = await svc.add({ name: 'Cash' });
+    const edit = { date: '2026-12-01', description: 'x', amountCents: -100, categoryId: 'housing' };
+    await expect(expenseSvc.update('e1', { ...edit, accountId: cash.id })).rejects.toThrow('added by hand');
+    expect((await expenseSvc.update('e1', edit)).accountId).toBe(giro.id);
+    const manual = (await expenseSvc.list()).find((e) => e.source === 'manual')!;
+    expect((await expenseSvc.update(manual.id, { ...edit, accountId: cash.id })).accountId).toBe(cash.id);
+    expect((await expenseSvc.update(manual.id, { ...edit, accountId: '' })).accountId).toBeUndefined();
+    await expect(expenseSvc.update(manual.id, { ...edit, accountId: 'nope' })).rejects.toThrow('Unknown account');
   });
 });
 

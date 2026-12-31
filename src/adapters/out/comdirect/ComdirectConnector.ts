@@ -1,4 +1,4 @@
-// comdirect REST API connector (Girokonto transactions, read-only).
+// comdirect REST API connector (Girokonto and Tagesgeld transactions, read-only).
 // Browsers may not call api.comdirect.de directly (CORS), so every request goes
 // through an HttpTransport; in the app that is the Apps Script relay.
 //
@@ -8,6 +8,7 @@
 //   3. POST .../sessions/{id}/validate                  -> TAN challenge (x-once-authentication-info)
 //   4. PATCH .../sessions/{id} (+ TAN)                  -> session TAN active
 //   5. POST /oauth/token  grant_type=cd_secondary      -> token for BANKING_RO
+import { ACCOUNT_TYPE_NAME, type AccountType } from '../../../domain/account';
 import { AppError, type ErrorCode, type ErrorParams } from '../../../domain/appError';
 import type {
   ApiPullInput,
@@ -70,6 +71,12 @@ export class ComdirectError extends AppError {
   }
 }
 
+/** How comdirect marks each type: a key and, in case that differs, a word in the name. */
+const API_TYPE: Record<AccountType, { key: string; text: RegExp }> = {
+  giro: { key: 'CA', text: /giro/i },
+  savings: { key: 'TG', text: /tagesgeld/i },
+};
+
 export class ComdirectConnector implements BankConnector {
   readonly id = 'comdirect';
   readonly displayName = 'comdirect';
@@ -91,8 +98,8 @@ export class ComdirectConnector implements BankConnector {
     await api.activateSessionTan(input.tan);
     await api.upgradeToBanking(input.credentials);
 
-    say({ step: 'account' });
-    const accountId = await api.girokontoId();
+    say({ step: 'account', type: input.accountType });
+    const accountId = await api.accountId(input.accountType);
     return this.pageTransactions(api, accountId, input, say);
   }
 
@@ -181,14 +188,15 @@ class ComdirectSession {
     });
   }
 
-  async girokontoId(): Promise<string> {
+  async accountId(type: AccountType): Promise<string> {
     const res = await this.get<Page<AccountBalance>>('/api/banking/clients/user/v2/accounts/balances');
     const accounts = res.values ?? [];
-    const giro =
-      accounts.find((a) => a.account?.accountType?.key === 'CA') ??
-      accounts.find((a) => /giro/i.test(a.account?.accountType?.text ?? ''));
-    if (!giro) throw new ComdirectError('comdirectNoAccount');
-    return giro.accountId;
+    const { key, text } = API_TYPE[type];
+    const found =
+      accounts.find((a) => a.account?.accountType?.key === key) ??
+      accounts.find((a) => text.test(a.account?.accountType?.text ?? ''));
+    if (!found) throw new ComdirectError('comdirectNoAccount', { type: ACCOUNT_TYPE_NAME[type] });
+    return found.accountId;
   }
 
   async get<T>(path: string): Promise<T> {

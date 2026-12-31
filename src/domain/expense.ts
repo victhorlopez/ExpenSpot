@@ -13,6 +13,8 @@ export interface Expense {
   readonly amount: Money;
   readonly categoryId: string;
   readonly source: ExpenseSource;
+  /** The account it is booked on. Tickets get one when they are matched to a bank booking. */
+  readonly accountId?: string;
   /** Stable id from the origin (bank transaction ref) used for de-duplication. */
   readonly externalId?: string;
   readonly receiptImageId?: string;

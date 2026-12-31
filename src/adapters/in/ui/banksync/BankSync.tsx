@@ -4,8 +4,10 @@
 // password manager) can fill them; nothing typed here is stored.
 import { Banner, Button, Modal, Select, Text, TextField } from '@kit';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import type { BankSyncStatus, ImportResult } from '../../../../application/ports/in';
 import type { PullProgress, TanChallenge } from '../../../../application/ports/out';
+import { ACCOUNT_TYPE_NAME } from '../../../../domain/account';
 import { AppError } from '../../../../domain/appError';
 import type { Messages } from '../i18n/en';
 import { useI18n } from '../i18n/I18nContext';
@@ -36,32 +38,39 @@ type Step =
   | { kind: 'error'; error: unknown };
 
 export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
-  const { banks } = useServices();
+  const { accounts, banks } = useServices();
   const { t } = useI18n();
+  const navigate = useNavigate();
   const connector = useMemo(() => banks.connectors().find((c) => c.supports.includes('api')), [banks]);
-  const [status, setStatus] = useState<BankSyncStatus>();
+  /** One per account that can be pulled; undefined while loading. */
+  const [statuses, setStatuses] = useState<BankSyncStatus[]>();
+  const [chosen, setChosen] = useState<string>();
   const [step, setStep] = useState<Step>({ kind: 'closed' });
   const [version, setVersion] = useState(0);
   /** Days of history to read; undefined continues from the last booking. */
   const [daysBack, setDaysBack] = useState<number>();
 
   const refresh = useCallback(async () => {
-    if (!connector) return undefined;
-    const s = await banks.status(connector.id);
-    setStatus(s);
-    return s;
-  }, [banks, connector]);
+    if (!connector) return [];
+    const its = (await accounts.list()).filter((a) => a.bankId === connector.id);
+    const list = await Promise.all(its.map((a) => banks.status(a.id)));
+    setStatuses(list);
+    return list;
+  }, [accounts, banks, connector]);
+  /** The account picked in the popup, else the first one with old data. */
+  const status = statuses?.find((s) => s.accountId === chosen) ?? statuses?.find((s) => s.stale) ?? statuses?.[0];
 
   // Prompt once per browser session when the data is stale.
   useEffect(() => {
     refresh()
-      .then((s) => s?.stale && sessionStorage.getItem(IGNORE_KEY) !== '1' && setStep({ kind: 'prompt' }))
+      .then((list) => list.some((s) => s.stale) && sessionStorage.getItem(IGNORE_KEY) !== '1' && setStep({ kind: 'prompt' }))
       .catch(() => {});
   }, [refresh]);
 
   const open = useCallback(() => {
     void refresh().catch(() => {});
     setDaysBack(undefined);
+    setChosen(undefined);
     setStep({ kind: 'prompt' });
   }, [refresh]);
 
@@ -72,7 +81,10 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const start = async (form: HTMLFormElement) => {
-    if (!connector) return;
+    if (!status) return;
+    // Fixed for this pull: the default choice changes once this account is up to date.
+    const { accountId } = status;
+    setChosen(accountId);
     const f = new FormData(form);
     const credentials = {
       username: String(f.get('username') ?? '').trim(),
@@ -84,7 +96,7 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
     setStep({ kind: 'running', progress: { step: 'starting' } });
     try {
       const result = await banks.pull(
-        connector.id,
+        accountId,
         credentials,
         (challenge) =>
           new Promise((resolve, reject) =>
@@ -114,15 +126,16 @@ export const BankSyncProvider = ({ children }: { children: ReactNode }) => {
       {children}
       {connector && step.kind !== 'closed' && (
         <Modal title={t.bank.title(connector.displayName)} onEscape={busy ? undefined : close}>
-          <Body step={step} status={status} name={connector.displayName} daysBack={daysBack} onDaysBack={setDaysBack} onPull={() => setStep({ kind: 'login' })} onIgnore={ignore} onClose={close} onSubmit={start} />
+          <Body step={step} status={status} statuses={statuses} bank={connector.displayName} onAccount={setChosen} onAddAccount={() => { close(); navigate('/accounts'); }} daysBack={daysBack} onDaysBack={setDaysBack} onPull={() => setStep({ kind: 'login' })} onIgnore={ignore} onClose={close} onSubmit={start} />
         </Modal>
       )}
     </Ctx.Provider>
   );
 };
 
-const age = (s: BankSyncStatus | undefined, name: string, t: Messages) => {
+const age = (s: BankSyncStatus | undefined, t: Messages) => {
   if (!s) return t.bank.checking;
+  const name = s.accountName;
   if (s.ageDays === null) return t.bank.neverPulled(name);
   if (s.ageDays === 0) return t.bank.pulledToday(name);
   return t.bank.age(name, s.ageDays);
@@ -134,7 +147,7 @@ const progressText = (p: Progress, t: Messages): string => {
     case 'login': return t.bank.loggingIn;
     case 'tan': return t.bank.waitingTan;
     case 'confirming': return t.bank.confirmingTan;
-    case 'account': return t.bank.findingAccount;
+    case 'account': return t.bank.findingAccount(ACCOUNT_TYPE_NAME[p.type]);
     case 'fetching': return t.bank.fetched(p.count);
   }
 };
@@ -142,7 +155,10 @@ const progressText = (p: Progress, t: Messages): string => {
 const Body = ({
   step,
   status,
-  name,
+  statuses,
+  bank,
+  onAccount,
+  onAddAccount,
   daysBack,
   onDaysBack,
   onPull,
@@ -152,7 +168,10 @@ const Body = ({
 }: {
   step: Step;
   status?: BankSyncStatus;
-  name: string;
+  statuses?: readonly BankSyncStatus[];
+  bank: string;
+  onAccount: (accountId: string) => void;
+  onAddAccount: () => void;
   daysBack?: number;
   onDaysBack: (days: number | undefined) => void;
   onPull: () => void;
@@ -163,9 +182,27 @@ const Body = ({
   const { t, errorText } = useI18n();
   switch (step.kind) {
     case 'prompt':
+      if (statuses?.length === 0)
+        return (
+          <>
+            <p>{t.bank.noAccount(bank)}</p>
+            <div className="row end">
+              <Button variant="text" onClick={onClose}>{t.common.close}</Button>
+              <Button onClick={onAddAccount}>{t.bank.addAccount}</Button>
+            </div>
+          </>
+        );
       return (
         <>
-          <p>{age(status, name, t)}</p>
+          {status && statuses && statuses.length > 1 && (
+            <Select
+              label={t.bank.account}
+              value={status.accountId}
+              onChange={onAccount}
+              options={statuses.map((s) => ({ value: s.accountId, label: s.accountName }))}
+            />
+          )}
+          <p>{age(status, t)}</p>
           <Select
             label={t.bank.howFarBack}
             value={String(daysBack ?? '')}
@@ -179,7 +216,7 @@ const Body = ({
           />
           <div className="row end">
             <Button variant="text" onClick={onIgnore}>{t.bank.ignore}</Button>
-            <Button onClick={onPull}>{t.bank.pullNow}</Button>
+            <Button disabled={!status} onClick={onPull}>{t.bank.pullNow}</Button>
           </div>
         </>
       );

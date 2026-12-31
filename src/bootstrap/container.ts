@@ -16,6 +16,7 @@ import { geminiViaAppsScript, geminiViaDevProxy } from '../adapters/out/gemini/t
 import { IndexedDbPendingScanStore } from '../adapters/out/local/IndexedDbPendingScanStore';
 import { InMemoryPendingScanStore } from '../adapters/out/memory/InMemoryPendingScanStore';
 import type {
+  AccountUseCases,
   AnalyticsUseCases,
   BankImportUseCases,
   CategoryAlertUseCases,
@@ -25,6 +26,7 @@ import type {
   ReceiptUseCases,
 } from '../application/ports/in';
 import type {
+  AccountRepository,
   BankConnector,
   BankSyncRepository,
   BankTransactionRepository,
@@ -37,6 +39,7 @@ import type {
   ReceiptParser,
 } from '../application/ports/out';
 import { ReceiptParserUnavailableError } from '../application/ports/out';
+import { AccountService } from '../application/services/AccountService';
 import { AnalyticsService } from '../application/services/AnalyticsService';
 import { CategoryAlertService } from '../application/services/CategoryAlertService';
 import { CategoryRuleService } from '../application/services/CategoryRuleService';
@@ -50,6 +53,7 @@ import { DEFAULT_PRODUCT_CATEGORIES } from '../domain/productCategory';
 import { demoData } from './demoData';
 
 export interface AppServices {
+  accounts: AccountUseCases;
   expenses: ExpenseUseCases;
   categories: CategoryUseCases;
   receipts: ReceiptUseCases;
@@ -68,6 +72,7 @@ export interface AppServices {
 export type ScanAvailability = 'ready' | 'sign-in' | 'not-configured';
 
 export interface Stores {
+  accounts: AccountRepository;
   expenses: ExpenseRepository;
   lines: ReceiptLineRepository;
   corrections: ReceiptCorrectionRepository;
@@ -86,6 +91,7 @@ export interface GoogleData {
 }
 
 const localStores = (profile: string): Stores => ({
+  accounts: new LocalStorageRecordStore(`expenspot:${profile}:accounts`),
   expenses: new LocalStorageRecordStore(`expenspot:${profile}:expenses`),
   lines: new LocalStorageRecordStore(`expenspot:${profile}:receipt-lines`),
   corrections: new LocalStorageRecordStore(`expenspot:${profile}:receipt-corrections`),
@@ -97,8 +103,9 @@ const localStores = (profile: string): Stores => ({
 });
 
 const demoStores = (): Stores => {
-  const { expenses, lines, alerts } = demoData(new Date());
+  const { accounts, expenses, lines, alerts } = demoData(new Date());
   return {
+    accounts: new InMemoryRecordStore(accounts),
     expenses: new InMemoryRecordStore(expenses),
     lines: new InMemoryRecordStore(lines),
     corrections: new InMemoryRecordStore(),
@@ -111,6 +118,7 @@ const demoStores = (): Stores => {
 };
 
 const TABS = {
+  accounts: 'Accounts',
   expenses: 'Expenses',
   lines: 'ReceiptLines',
   corrections: 'ReceiptCorrections',
@@ -130,6 +138,7 @@ export const openSheetFileStores = async (): Promise<Stores> => {
   const store = <T extends { readonly id: string }>(tab: string) =>
     new InMemoryRecordStore(fromRows<T>((tabs[tab] ?? []).map((row) => row.map((c) => c ?? ''))).records);
   return {
+    accounts: store(TABS.accounts),
     expenses: store(TABS.expenses),
     lines: store(TABS.lines),
     corrections: store(TABS.corrections),
@@ -153,6 +162,7 @@ export const openGoogleStores = async (
   const sheets = await SheetsClient.open(session.accessToken, session.user.email, [PROFILE_TAB, ...names]);
   const data = await sheets.readTabs([PROFILE_TAB, ...names]);
   const stores: Stores = {
+    accounts: new SheetsRecordStore(sheets, TABS.accounts, data[TABS.accounts]),
     expenses: new SheetsRecordStore(sheets, TABS.expenses, data[TABS.expenses]),
     lines: new SheetsRecordStore(sheets, TABS.lines, data[TABS.lines]),
     corrections: new SheetsRecordStore(sheets, TABS.corrections, data[TABS.corrections]),
@@ -209,7 +219,15 @@ export const createServices = ({
     bankConnectors.push(new ComdirectConnector(appsScriptRelay(google.accessToken, relayScript)));
 
   return {
+    accounts: new AccountService({
+      accounts: stores.accounts,
+      expenses: stores.expenses,
+      sync: stores.bankSync,
+      raw: stores.bankTransactions,
+      ids,
+    }),
     expenses: new ExpenseService(stores.expenses, categories, ids, stores.rules, {
+      accounts: stores.accounts,
       lines: stores.lines,
       bankTransactions: stores.bankTransactions,
     }),
@@ -229,6 +247,7 @@ export const createServices = ({
       ids,
     }),
     banks: new BankImportService(bankConnectors, {
+      accounts: stores.accounts,
       expenses: stores.expenses,
       sync: stores.bankSync,
       raw: stores.bankTransactions,

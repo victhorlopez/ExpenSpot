@@ -15,8 +15,11 @@ import { EditExpenseDialog } from './EditExpenseDialog';
 import { ExpenseForm } from './ExpenseForm';
 import { TransactionsTable, type Sort, type SortKey } from './TransactionsTable';
 
+/** Filter value for transactions without an account. */
+const NO_ACCOUNT = '__none__';
+
 export const TransactionsPage = () => {
-  const { expenses, receipts } = useServices();
+  const { accounts, expenses, receipts } = useServices();
   const bankSync = useBankSync();
   const i18n = useI18n();
   const { t, errorText, categoryName, storedText } = i18n;
@@ -28,6 +31,7 @@ export const TransactionsPage = () => {
   const item = params.get('item') ?? '';
   const merchant = params.get('merchant') ?? '';
   const [source, setSource] = useState('');
+  const [account, setAccount] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'date', desc: true });
   /** Phones only: the filters are always visible on wider screens. */
@@ -39,15 +43,16 @@ export const TransactionsPage = () => {
 
   const [state, reload, updateData] = useAsync(
     async () => {
-      const [items, categories, lines, productCategories] = await Promise.all([
+      const [items, categories, lines, productCategories, accountList] = await Promise.all([
         expenses.list(),
         expenses.categories(),
         receipts.lines(),
         receipts.productCategories(),
+        accounts.list(),
       ]);
-      return { items, categories, lines, productCategories };
+      return { items, categories, lines, productCategories, accounts: accountList };
     },
-    [expenses, receipts, bankSync.version],
+    [accounts, expenses, receipts, bankSync.version],
   );
   const data = state.data;
 
@@ -61,12 +66,13 @@ export const TransactionsPage = () => {
       .filter((e) => !merchant || (isSpend(e) && labelKey(e.merchant ?? '') === labelKey(merchant)))
       .filter((e) => !category || e.categoryId === category)
       .filter((e) => !source || (source === 'bank' ? e.source.startsWith('bank:') : e.source === source))
+      .filter((e) => !account || (e.accountId ?? NO_ACCOUNT) === account)
       .filter((e) => !q || `${e.description} ${storedText(e.description)} ${storedText(e.merchant ?? '')}`.toLowerCase().includes(q))
       .sort((a, b) => {
         const d = sort.key === 'date' ? a.date.localeCompare(b.date) : a.amount.cents - b.amount.cents;
         return sort.desc ? -d : d;
       });
-  }, [data, p, item, merchant, category, source, search, sort, storedText]);
+  }, [data, p, item, merchant, category, source, account, search, sort, storedText]);
 
   const setCategory = (c: string) =>
     setParams((prev) => {
@@ -126,7 +132,7 @@ export const TransactionsPage = () => {
           <TextField type="search" placeholder={t.transactions.searchHint} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t.transactions.search} width="full" />
         </div>
         <div className="tx-filter-toggle">
-          <FilterButton label={t.transactions.filters} open={showFilters} count={(category ? 1 : 0) + (source ? 1 : 0)} onClick={() => setShowFilters((v) => !v)} />
+          <FilterButton label={t.transactions.filters} open={showFilters} count={(category ? 1 : 0) + (source ? 1 : 0) + (account ? 1 : 0)} onClick={() => setShowFilters((v) => !v)} />
         </div>
         <div className="tx-filters">
         <Select
@@ -146,6 +152,18 @@ export const TransactionsPage = () => {
             { value: 'bank', label: t.transactions.bankImport },
           ]}
         />
+        {data && data.accounts.length > 0 && (
+          <Select
+            aria-label={t.transactions.account}
+            value={account}
+            onChange={setAccount}
+            options={[
+              { value: '', label: t.transactions.allAccounts },
+              ...data.accounts.map((a) => ({ value: a.id, label: a.name })),
+              { value: NO_ACCOUNT, label: t.transactions.noAccount },
+            ]}
+          />
+        )}
         <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? t.common.close : <><Icon name="add" /> {t.common.category}</>}</Button>
         </div>
         <div className="tx-add">
@@ -163,7 +181,7 @@ export const TransactionsPage = () => {
         </div>
       )}
       {showCategoryForm && <CategoryForm onSaved={reload} />}
-      {showForm && data && <ExpenseForm categories={data.categories} onAdded={reload} />}
+      {showForm && data && <ExpenseForm categories={data.categories} accounts={data.accounts} onAdded={reload} />}
 
       {state.status === 'error' && <Banner tone="error">{t.transactions.loadError(errorText(state.error))}</Banner>}
       {saveError !== null && <Banner tone="error">{t.transactions.saveError(errorText(saveError))}</Banner>}
@@ -177,6 +195,7 @@ export const TransactionsPage = () => {
             <TransactionsTable
               expenses={rows}
               lines={data.lines}
+              accounts={data.accounts}
               categories={data.categories}
               categoryOptions={categoryOptions}
               productCategories={data.productCategories}
@@ -196,6 +215,7 @@ export const TransactionsPage = () => {
           expense={editing}
           lineCount={data.lines.filter((l) => l.expenseId === editing.id).length}
           categoryOptions={categoryOptions}
+          accounts={data.accounts}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

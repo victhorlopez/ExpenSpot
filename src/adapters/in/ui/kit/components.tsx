@@ -124,6 +124,7 @@ export const FilterButton = ({ label, open, count, onClick }: { label: string; o
 export const ExpandableText = ({
   lead,
   text,
+  detail,
   note,
   open,
   onToggle,
@@ -131,6 +132,8 @@ export const ExpandableText = ({
   /** Shown above the text, more prominently. */
   lead?: string;
   text: string;
+  /** A small line below the text. */
+  detail?: string;
   /** What else opening shows, e.g. "3 items". */
   note?: string;
   open: boolean;
@@ -145,6 +148,7 @@ export const ExpandableText = ({
   >
     {lead && <span className={cn('block font-medium', !open && 'max-md:line-clamp-1')}>{lead}</span>}
     <span className={cn('block', lead && 'text-muted-foreground', !open && 'line-clamp-2 max-md:line-clamp-1')}>{text}</span>
+    {detail && <span className="block text-[0.8rem] text-muted-foreground">{detail}</span>}
     {note && (
       <span className="flex items-center gap-1 text-[0.8rem] text-primary">
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />

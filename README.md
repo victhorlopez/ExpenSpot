@@ -41,8 +41,21 @@ implement ports; only `bootstrap` knows concrete adapters.
 ### Adding a bank
 
 Implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
-`bootstrap/container.ts`. Import, de-duplication, category inheritance and the
+`bootstrap/container.ts`, then list the bank and its account types in `BANKS`
+(`src/domain/account.ts`). Import, de-duplication, category inheritance and the
 "last pulled" state are handled by `BankImportService`.
+
+## Accounts
+
+An account is where transactions are booked: a bank account that can be pulled, or cash and
+other banks filled in by hand. A comdirect account also says what to pull, the Girokonto or
+the Tagesgeld. No login data is stored.
+
+- Pulled transactions get their account automatically; for ones added by hand it is optional.
+  Scanned tickets get one when they are matched to a bank booking.
+- The last pull and the check for known transactions are kept per account.
+- Transactions pulled before accounts existed are linked to the first Girokonto you add for that bank.
+- An account holding bank transactions cannot be deleted, as a later pull would import them again.
 
 ## Categories
 
@@ -70,7 +83,7 @@ and list it in `i18n.ts`.
 ## Google sign-in
 
 Signed-in users' data lives in a `ExpenSpot` spreadsheet in their own Drive (tabs
-`Profile`, `Expenses`, `ReceiptLines`, `ReceiptCorrections`, `BankSync`, `BankTransactions`). There is no backend:
+`Profile`, `Accounts`, `Expenses`, `ReceiptLines`, `ReceiptCorrections`, `BankSync`, `BankTransactions`). There is no backend:
 the browser talks to Google directly. The `drive.file` scope only lets the app see
 files it created. Without a client id the build runs local-only (localStorage).
 

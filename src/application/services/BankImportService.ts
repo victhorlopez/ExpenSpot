@@ -1,11 +1,14 @@
+import type { Account } from '../../domain/account';
 import { AppError } from '../../domain/appError';
 import { daysSincePull, isStale, pullWindowStart } from '../../domain/bankSync';
+import { adoptUnassigned } from './adoptUnassigned';
 import { loadCategorizer } from './categorizer';
 import type { Expense } from '../../domain/expense';
 import { money } from '../../domain/money';
 import { findTicketForBooking, isWaitingTicket } from '../../domain/receiptMatch';
 import type { BankImportUseCases, BankSyncStatus, ImportResult } from '../ports/in';
 import type {
+  AccountRepository,
   BankConnector,
   BankCredentials,
   BankSyncRepository,
@@ -20,6 +23,7 @@ import type {
 } from '../ports/out';
 
 export interface BankImportDeps {
+  accounts: AccountRepository;
   expenses: ExpenseRepository;
   sync: BankSyncRepository;
   raw: BankTransactionRepository;
@@ -46,18 +50,18 @@ export class BankImportService implements BankImportUseCases {
     return [...this.registry.values()].map(({ id, displayName, supports }) => ({ id, displayName, supports }));
   }
 
-  async import(connectorId: string, input: { kind: 'file'; file: File }): Promise<ImportResult> {
-    const connector = this.connector(connectorId, 'file');
-    return this.store(connector, await connector.fetchTransactions(input));
+  async import(accountId: string, input: { kind: 'file'; file: File }): Promise<ImportResult> {
+    const { account, connector } = await this.open(accountId, 'file');
+    return this.store(account, connector, await connector.fetchTransactions(input));
   }
 
-  async status(connectorId: string): Promise<BankSyncStatus> {
-    const connector = this.connector(connectorId);
-    const state = await this.syncState(connectorId);
+  async status(accountId: string): Promise<BankSyncStatus> {
+    const { account } = await this.open(accountId);
+    const state = await this.syncState(accountId);
     const now = this.now();
     return {
-      connectorId,
-      displayName: connector.displayName,
+      accountId,
+      accountName: account.name,
       lastPulledAt: state?.lastPulledAt,
       ageDays: daysSincePull(state, now),
       stale: isStale(state, now),
@@ -65,25 +69,28 @@ export class BankImportService implements BankImportUseCases {
   }
 
   async pull(
-    connectorId: string,
+    accountId: string,
     credentials: BankCredentials,
     tan: TanHandler,
     onProgress?: (progress: PullProgress) => void,
     daysBack?: number,
   ): Promise<ImportResult> {
-    const connector = this.connector(connectorId, 'api');
     // Guards against a double click or a second popup starting a parallel pull.
     if (this.pulling) throw new AppError('pullRunning');
     this.pulling = true;
     try {
-      const state = await this.syncState(connectorId);
+      const { account, connector } = await this.open(accountId, 'api');
+      await adoptUnassigned(account, this.deps);
+      const state = await this.syncState(accountId);
       const earliest = pullWindowStart(state, this.now(), daysBack);
-      const txs = await connector.fetchTransactions({ kind: 'api', credentials, tan, earliest, onProgress });
-      const result = await this.store(connector, txs);
+      const txs = await connector.fetchTransactions({
+        kind: 'api', accountType: account.type ?? 'giro', credentials, tan, earliest, onProgress,
+      });
+      const result = await this.store(account, connector, txs);
       // Only after the sheet save succeeded: a failed pull is simply retried next time.
       const newest = txs.reduce((max, t) => (t.date > max ? t.date : max), state?.lastBookingDate ?? '');
       await this.deps.sync.save({
-        id: connectorId,
+        id: accountId,
         lastPulledAt: this.now().toISOString(),
         ...(newest ? { lastBookingDate: newest } : {}),
       });
@@ -93,12 +100,15 @@ export class BankImportService implements BankImportUseCases {
     }
   }
 
-  private connector(id: string, kind?: 'file' | 'api'): BankConnector {
-    const connector = this.registry.get(id);
-    if (!connector) throw new Error(`Unknown bank connector: ${id}`);
+  /** The account and the connector of its bank. */
+  private async open(id: string, kind?: 'file' | 'api'): Promise<{ account: Account; connector: BankConnector }> {
+    const account = (await this.deps.accounts.list()).find((a) => a.id === id);
+    if (!account) throw new AppError('accountUnknown', { id });
+    const connector = this.registry.get(account.bankId ?? '');
+    if (!connector) throw new Error(`No bank connector for account ${id}`);
     if (kind && !connector.supports.includes(kind))
       throw new Error(`${connector.displayName} does not support ${kind} import`);
-    return connector;
+    return { account, connector };
   }
 
   private async syncState(id: string) {
@@ -106,15 +116,19 @@ export class BankImportService implements BankImportUseCases {
   }
 
   /** Saves the transactions not seen before; new ones are categorised by history, then rules, then keywords. */
-  private async store(connector: BankConnector, txs: BankTransaction[]): Promise<ImportResult> {
+  private async store(account: Account, connector: BankConnector, txs: BankTransaction[]): Promise<ImportResult> {
+    // Also here, for a file import and for anything an older version of the app saved since.
+    await adoptUnassigned(account, this.deps);
+    const accountId = account.id;
     const existing = await this.deps.expenses.list();
     const source = `bank:${connector.id}` as const;
+    // Per account: both sides of a transfer between two of them may carry the same reference.
     const known = new Set(
-      existing.filter((e) => e.source === source && e.externalId).map((e) => e.externalId),
+      existing.filter((e) => e.source === source && e.accountId === accountId && e.externalId).map((e) => e.externalId),
     );
     // Deleted by the user: never bring these back.
     for (const t of await this.deps.raw.list())
-      if (t.connectorId === connector.id && t.dismissedAt) known.add(String(t.externalId));
+      if (t.connectorId === connector.id && t.accountId === accountId && t.dismissedAt) known.add(String(t.externalId));
     const pulledAt = this.now().toISOString();
     const pick = await loadCategorizer(this.deps);
 
@@ -135,6 +149,7 @@ export class BankImportService implements BankImportUseCases {
         amount: money(tx.amountCents, tx.currency),
         categoryId: pick(tx, [...existing, ...fresh]),
         source,
+        accountId,
         externalId: tx.externalId,
       };
       const ticket = findTicketForBooking(booking, waiting);
@@ -142,7 +157,7 @@ export class BankImportService implements BankImportUseCases {
         // Same purchase: turn the ticket's expense into the booking, keeping its id
         // (its lines stay attached), its store name and the category the user chose.
         const t = ticket.item;
-        fresh.push({ ...t, date: booking.date, description: booking.description, source, externalId: tx.externalId });
+        fresh.push({ ...t, date: booking.date, description: booking.description, source, accountId, externalId: tx.externalId });
         waiting = waiting.filter((w) => w.id !== t.id);
         matchedTickets++;
       } else {
@@ -152,8 +167,9 @@ export class BankImportService implements BankImportUseCases {
     await this.deps.expenses.saveMany(fresh);
     await this.deps.raw.saveMany(
       freshTxs.map((t) => ({
-        id: `${connector.id}:${t.externalId}`,
+        id: `${connector.id}:${accountId}:${t.externalId}`,
         connectorId: connector.id,
+        accountId,
         externalId: t.externalId,
         date: t.date,
         amountCents: t.amountCents,

@@ -10,9 +10,9 @@ export const FIRST_PULL_DAYS = 365;
 /** Later pulls re-read this many days before the last booking, to catch late bookings. */
 export const OVERLAP_DAYS = 3;
 
-/** Per-connector record of the last successful pull (one row in the BankSync tab). */
+/** Per-account record of the last successful pull (one row in the BankSync tab). */
 export interface BankSyncState {
-  /** The connector id, e.g. "comdirect". */
+  /** The account id. Pulls from before accounts existed used the connector id. */
   readonly id: string;
   /** ISO timestamp of the last successful pull. */
   readonly lastPulledAt?: string;

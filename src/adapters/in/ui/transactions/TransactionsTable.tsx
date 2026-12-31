@@ -1,6 +1,7 @@
 import { ExpandableText, Icon, IconBadge, IconButton, LinkButton, type Option, Select, SpacerRow, Table, TBody, Td, TFoot, Th, THead, Tr } from '@kit';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import type { Account } from '../../../../domain/account';
 import type { Category } from '../../../../domain/category';
 import type { Expense } from '../../../../domain/expense';
 import type { ReceiptLineRecord } from '../../../../domain/receipt';
@@ -25,6 +26,8 @@ type Row =
 type Props = {
   expenses: readonly Expense[];
   lines: readonly ReceiptLineRecord[];
+  /** Named in each row when there is more than one. */
+  accounts: readonly Account[];
   categories: readonly Category[];
   categoryOptions: readonly Option[];
   productCategories: readonly Category[];
@@ -40,7 +43,7 @@ type Props = {
 
 /** Only the rows near the visible part of the page are in the DOM; spacer rows stand in for the others. */
 export const TransactionsTable = ({
-  expenses, lines, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, onEdit, footer, totalCents,
+  expenses, lines, accounts, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, onEdit, footer, totalCents,
 }: Props) => {
   const { t, eur } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
@@ -54,6 +57,11 @@ export const TransactionsTable = ({
     }
     return map;
   }, [lines]);
+
+  const accountNames = useMemo(
+    () => new Map(accounts.length > 1 ? accounts.map((a) => [a.id, a.name]) : []),
+    [accounts],
+  );
 
   const rows = useMemo(
     () =>
@@ -110,6 +118,7 @@ export const TransactionsTable = ({
                 rowRef={virtualizer.measureElement}
                 expense={expense}
                 itemCount={linesOf.get(expense.id)?.length ?? 0}
+                accountName={accountNames.get(expense.accountId ?? '')}
                 open={open === expense.id}
                 categories={categories}
                 categoryOptions={categoryOptions}
@@ -136,10 +145,11 @@ export const TransactionsTable = ({
 type Measured = { index: number; rowRef: Ref<HTMLTableRowElement> };
 
 const ExpenseRow = memo(({
-  expense: e, itemCount, open, categories, categoryOptions, onToggle, onClassify, onCreateRule, onEdit, index, rowRef,
+  expense: e, itemCount, accountName, open, categories, categoryOptions, onToggle, onClassify, onCreateRule, onEdit, index, rowRef,
 }: Measured & {
   expense: Expense;
   itemCount: number;
+  accountName?: string;
   open: boolean;
   categories: readonly Category[];
   categoryOptions: readonly Option[];
@@ -159,6 +169,7 @@ const ExpenseRow = memo(({
           <ExpandableText
             lead={showsMerchant(e) ? storedText(e.merchant!) : undefined}
             text={description}
+            detail={accountName}
             note={itemCount > 0 ? t.common.items(itemCount) : undefined}
             open={open}
             onToggle={() => onToggle(open ? null : e.id)}

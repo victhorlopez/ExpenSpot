@@ -52,6 +52,8 @@ const fakeApi = (pages: ReturnType<typeof row>[][], tanType = 'P_TAN_PUSH') => {
       const page = pages.find((p) => (start += p.length) > first) ?? [];
       return ok({ paging: { index: first, matches: total }, values: page });
     }
+    if (path === '/api/banking/v1/accounts/TG/transactions')
+      return ok({ paging: { index: 0, matches: 1 }, values: [row('tg1', '2026-12-01')] });
     return { status: 404, headers: {}, body: 'not found' };
   };
   return { calls, transport };
@@ -59,6 +61,7 @@ const fakeApi = (pages: ReturnType<typeof row>[][], tanType = 'P_TAN_PUSH') => {
 
 const input = (over: Partial<ApiPullInput> = {}): ApiPullInput => ({
   kind: 'api',
+  accountType: 'giro',
   credentials: { username: 'u', password: 'p', clientId: 'c', clientSecret: 's' },
   tan: async () => undefined,
   earliest: '2026-01-01',
@@ -103,6 +106,24 @@ describe('ComdirectConnector', () => {
     const txs = await new ComdirectConnector(api.transport, noSleep).fetchTransactions(input());
     expect(txs).toHaveLength(2);
     expect(api.calls.filter((c) => c.path.includes('/transactions'))).toHaveLength(2);
+  });
+
+  it('reads the Tagesgeld account when asked, and says which type is missing', async () => {
+    const api = fakeApi([[row('r1', '2026-12-20')]]);
+    const steps: unknown[] = [];
+    const txs = await new ComdirectConnector(api.transport, noSleep).fetchTransactions(
+      input({ accountType: 'savings', onProgress: (p) => steps.push(p) }),
+    );
+    expect(txs.map((t) => t.externalId)).toEqual(['tg1']);
+    expect(steps).toContainEqual({ step: 'account', type: 'savings' });
+
+    const onlyGiro = async (req: HttpRequest) =>
+      req.path.includes('/accounts/balances')
+        ? ok({ values: [{ accountId: 'GIRO', account: { accountType: { key: 'CA', text: 'Girokonto' } } }] })
+        : api.transport(req);
+    await expect(
+      new ComdirectConnector(onlyGiro, noSleep).fetchTransactions(input({ accountType: 'savings' })),
+    ).rejects.toThrow('No Tagesgeld account');
   });
 
   it('explains a rejected login', async () => {

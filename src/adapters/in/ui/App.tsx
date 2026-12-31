@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
+import { AccountsPage } from './accounts/AccountsPage';
 import { AccountButton } from './account/AccountButton';
 import { BankSyncProvider, useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
@@ -34,6 +35,7 @@ const Nav = () => {
     <>
       <NavItem icon="chart-pie"><NavLink to={to('/')} end>{t.nav.overview}</NavLink></NavItem>
       <NavItem icon="transfer"><NavLink to={to('/transactions')}>{t.nav.transactions}</NavLink></NavItem>
+      <NavItem icon="wallet"><NavLink to="/accounts">{t.nav.accounts}</NavLink></NavItem>
       <NavItem icon="wand"><NavLink to="/rules">{t.nav.rules}</NavLink></NavItem>
       <NavItem icon="tag"><NavLink to="/categories">{t.nav.categories}</NavLink></NavItem>
       <NavItem icon="bell"><NavLink to="/alerts">{t.nav.budgets}</NavLink></NavItem>
@@ -99,6 +101,7 @@ export const App = ({ account }: Props) => (
             <Route path="/" element={<DashboardPage key="expenses" sourceId="expenses" />} />
             <Route path="/shopping" element={<DashboardPage key="shopping" sourceId="shopping" />} />
             <Route path="/transactions" element={<TransactionsPage />} />
+            <Route path="/accounts" element={<AccountsPage />} />
             <Route path="/rules" element={<RulesPage />} />
             <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/alerts" element={<AlertsPage />} />

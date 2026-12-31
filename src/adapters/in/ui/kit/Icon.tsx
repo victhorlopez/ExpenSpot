@@ -1,7 +1,7 @@
 import {
   Apple, ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Beef, Bell, Candy, Car, ChartPie, ChevronDown, ChevronLeft,
   ChevronRight, CircleHelp, Croissant, CupSoda, Funnel, House, Menu, Milk, Package, Pencil, Plus, Receipt, Recycle,
-  RefreshCw, Repeat, RotateCcw, RotateCw, ShoppingBag, ShoppingBasket, SprayCan, Tag, Trash2, Utensils, WandSparkles, X,
+  RefreshCw, Repeat, RotateCcw, RotateCw, ShoppingBag, ShoppingBasket, SprayCan, Tag, Trash2, Utensils, Wallet, WandSparkles, X,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -43,6 +43,7 @@ const ICONS = {
   transfer: ArrowLeftRight,
   up: ArrowUp,
   utensils: Utensils,
+  wallet: Wallet,
   wand: WandSparkles,
 } satisfies Record<string, LucideIcon>;
 

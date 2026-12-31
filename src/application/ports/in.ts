@@ -1,4 +1,5 @@
 // Driving ports: use cases offered to the outside world (UI, tests, ...).
+import type { Account, AccountInput } from '../../domain/account';
 import type { Analytics } from '../../domain/analytics';
 import type { Category, CategoryInput } from '../../domain/category';
 import type { AlertPeriod, AlertStatus, CategoryAlert } from '../../domain/categoryAlerts';
@@ -18,6 +19,7 @@ export interface NewExpenseInput {
   currency?: string;
   /** If omitted the expense is auto-classified. */
   categoryId?: string;
+  accountId?: string;
 }
 
 export interface EditExpenseInput {
@@ -26,6 +28,8 @@ export interface EditExpenseInput {
   merchant?: string;
   amountCents: number;
   categoryId: string;
+  /** Only for transactions added by hand; '' for no account, left out to keep the current one. */
+  accountId?: string;
 }
 
 export interface ExpenseUseCases {
@@ -56,6 +60,24 @@ export interface CategoryUseCases {
    * Deletes a custom category. Its transactions and rules move to another category
    * (rules are deleted when that is Uncategorized); its budgets are deleted.
    */
+  remove(id: string, moveTo?: string): Promise<void>;
+}
+
+export interface AccountUsage {
+  readonly expenses: number;
+  /** Holds transactions from the bank, so it cannot be deleted. */
+  readonly pulled: boolean;
+  readonly lastPulledAt?: string;
+}
+
+export interface AccountUseCases {
+  list(): Promise<Account[]>;
+  /** A bank's first Girokonto takes over the transactions pulled before accounts existed. */
+  add(input: AccountInput): Promise<Account>;
+  /** The bank and type are fixed once the account has transactions. */
+  update(id: string, input: AccountInput): Promise<Account>;
+  usage(): Promise<ReadonlyMap<string, AccountUsage>>;
+  /** Its transactions move to another account, or to none. Refused when it holds bank transactions. */
   remove(id: string, moveTo?: string): Promise<void>;
 }
 
@@ -156,8 +178,8 @@ export interface ImportResult {
 }
 
 export interface BankSyncStatus {
-  connectorId: string;
-  displayName: string;
+  accountId: string;
+  accountName: string;
   lastPulledAt?: string;
   /** Whole days since the last pull; null if never pulled. */
   ageDays: number | null;
@@ -167,14 +189,14 @@ export interface BankSyncStatus {
 
 export interface BankImportUseCases {
   connectors(): { id: string; displayName: string; supports: readonly BankImportInput['kind'][] }[];
-  import(connectorId: string, input: { kind: 'file'; file: File }): Promise<ImportResult>;
-  status(connectorId: string): Promise<BankSyncStatus>;
+  import(accountId: string, input: { kind: 'file'; file: File }): Promise<ImportResult>;
+  status(accountId: string): Promise<BankSyncStatus>;
   /**
-   * Pulls new transactions over the bank's API. Only one pull runs at a time.
+   * Pulls an account's new transactions over the bank's API. Only one pull runs at a time.
    * daysBack re-reads that much history instead of continuing from the last booking.
    */
   pull(
-    connectorId: string,
+    accountId: string,
     credentials: BankCredentials,
     tan: TanHandler,
     onProgress?: (progress: PullProgress) => void,

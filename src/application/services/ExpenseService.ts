@@ -5,6 +5,7 @@ import { money } from '../../domain/money';
 import { isBankExpense } from '../../domain/receiptMatch';
 import type { EditExpenseInput, ExpenseUseCases, NewExpenseInput } from '../ports/in';
 import type {
+  AccountRepository,
   BankTransactionRepository,
   CategoryRepository,
   CategoryRuleRepository,
@@ -13,8 +14,9 @@ import type {
   ReceiptLineRepository,
 } from '../ports/out';
 
-/** Records that belong to an expense and must follow when it is edited or deleted. */
+/** Accounts to book on, and the records that must follow when an expense is edited or deleted. */
 export interface ExpenseAttachments {
+  accounts: AccountRepository;
   lines: ReceiptLineRepository;
   bankTransactions: BankTransactionRepository;
 }
@@ -40,6 +42,7 @@ export class ExpenseService implements ExpenseUseCases {
 
   async add(input: NewExpenseInput): Promise<Expense> {
     validate(input);
+    if (input.accountId) await this.checkAccount(input.accountId);
     const pick = await loadCategorizer({ categories: this.categoryRepo, rules: this.rules });
     const history = input.categoryId ? [] : await this.expenses.list();
     const expense: Expense = {
@@ -51,6 +54,7 @@ export class ExpenseService implements ExpenseUseCases {
       categoryId:
         input.categoryId ?? pick({ description: input.description, merchant: input.merchant }, history),
       source: 'manual',
+      accountId: input.accountId || undefined,
     };
     await this.expenses.save(expense);
     return expense;
@@ -71,6 +75,11 @@ export class ExpenseService implements ExpenseUseCases {
     if (isBankExpense(found) && (input.date !== found.date || input.amountCents !== found.amount.cents))
       throw new AppError('bankDateAmount');
     await this.checkCategory(input.categoryId);
+    const accountId = input.accountId === undefined ? found.accountId : input.accountId || undefined;
+    if (accountId !== found.accountId) {
+      if (found.source !== 'manual') throw new AppError('accountNotManual');
+      if (accountId) await this.checkAccount(accountId);
+    }
     const updated: Expense = {
       ...found,
       date: input.date,
@@ -78,6 +87,7 @@ export class ExpenseService implements ExpenseUseCases {
       merchant: input.merchant?.trim() || undefined,
       amount: money(input.amountCents, found.amount.currency),
       categoryId: input.categoryId,
+      accountId,
     };
     await this.expenses.save(updated);
     // The Shopping dashboard reads date and store from the lines. A linked bank booking has
@@ -104,11 +114,13 @@ export class ExpenseService implements ExpenseUseCases {
 
   private async dismiss(e: Expense, externalId: string): Promise<void> {
     const connectorId = e.source.slice('bank:'.length);
-    const id = `${connectorId}:${externalId}`;
     const now = this.now().toISOString();
-    const pulled = (await this.attached.bankTransactions.list()).find((t) => t.id === id) ?? {
-      id,
+    const pulled = (await this.attached.bankTransactions.list()).find(
+      (t) => t.connectorId === connectorId && t.accountId === e.accountId && String(t.externalId) === String(externalId),
+    ) ?? {
+      id: [connectorId, e.accountId, externalId].filter(Boolean).join(':'),
       connectorId,
+      accountId: e.accountId,
       externalId,
       date: e.date,
       amountCents: e.amount.cents,
@@ -126,6 +138,10 @@ export class ExpenseService implements ExpenseUseCases {
     const found = (await this.expenses.list()).find((e) => e.id === id);
     if (!found) throw new AppError('expenseNotFound', { id });
     return found;
+  }
+
+  private async checkAccount(id: string): Promise<void> {
+    if (!(await this.attached.accounts.list()).some((a) => a.id === id)) throw new AppError('accountUnknown', { id });
   }
 
   private async checkCategory(id: string): Promise<void> {
