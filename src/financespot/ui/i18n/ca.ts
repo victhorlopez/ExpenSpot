@@ -27,7 +27,22 @@ export const ca: Messages = {
     receipts: 'Tiquets',
   },
   investments: {
-    tbd: 'TBD',
+    projections: 'Projeccions',
+    horizon: 'Fins quan',
+    years: (count) => n(count, 'any', 'anys'),
+    monthlySavings: 'Estalvi al mes',
+    averageOf: (period) => `mitjana, ${period}`,
+    scenarios: { cautious: 'Prudent', expected: 'Esperada', optimistic: 'Optimista' },
+    scenario: (name, percent) => `${name} (${percent} %)`,
+    putIn: (amount) => `dels quals n’aportes ${amount}`,
+    contributed: 'Aportes',
+    disclaimer:
+      'Comença a zero i suma cada mes el teu estalvi mitjà, com si l’invertissis tot. Les rendibilitats anuals són exemples, no previsions. No s’hi inclouen la inflació ni els impostos.',
+    noMonths: 'Encara no hi ha cap mes complet de moviments. Les projeccions en necessiten un per saber quant estalvies.',
+    nothingSaved: (amount, period) =>
+      `No hi ha res a projectar: de mitjana, els ingressos menys les despeses han estat ${amount} al mes (${period}).`,
+    portfolio: 'Cartera',
+    portfolioSoon: 'Aquí hi aniran les teves accions, bons i fons, que comptaran en les projeccions. Encara no està disponible.',
   },
   period: {
     ariaLabel: (label) => `Període: ${label}`,

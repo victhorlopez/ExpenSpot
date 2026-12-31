@@ -32,8 +32,9 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
   before you reach them.
 - **Accounts:** bank accounts and cash. Transfers between your own accounts are not spending, and
   refunds lower it.
-- **Investments:** only an empty page for now; what it will show is still to be decided. Money you put into
-  savings or investments already has its own category, which does not count as spending.
+- **Investments:** where your average monthly savings (income minus expenses) could lead in 5 to 30 years, at
+  three example yearly returns: 2%, 5% and 7%. A portfolio of stocks, bonds and funds is still to come. Money you
+  put into savings or investments has its own category, which does not count as spending.
 - **Phone and desktop**, in English, Catalan and Spanish.
 
 | Transactions | Shopping |

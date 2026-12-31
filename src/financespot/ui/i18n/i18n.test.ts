@@ -46,6 +46,13 @@ describe('FinanceSpot i18n', () => {
     expect(en.storedText(receiptDescription('Lidl'))).toBe('Receipt Lidl');
   });
 
+  it('shortens large amounts and leaves cents out of estimates', () => {
+    expect(en.eurShort(220_000_000)).toBe('€2.20M');
+    expect(es.eurShort(220_000_000)).toBe('2,20 M€');
+    expect(en.eurShort(120_000)).toBe('€1.2k');
+    expect(en.eurWhole(206_958_320)).toMatch(/^2\.069\.583\s€$/);
+  });
+
   it('formats months and amounts for the language', () => {
     expect(en.monthLabel('2026-01', 'long')).toBe('January 2026');
     expect(es.monthLabel('2026-01', 'long')).toBe('Enero de 2026');

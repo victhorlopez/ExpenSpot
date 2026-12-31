@@ -27,7 +27,22 @@ export const es: Messages = {
     receipts: 'Tickets',
   },
   investments: {
-    tbd: 'TBD',
+    projections: 'Proyecciones',
+    horizon: 'Hasta cuándo',
+    years: (count) => n(count, 'año'),
+    monthlySavings: 'Ahorro al mes',
+    averageOf: (period) => `media, ${period}`,
+    scenarios: { cautious: 'Prudente', expected: 'Esperada', optimistic: 'Optimista' },
+    scenario: (name, percent) => `${name} (${percent} %)`,
+    putIn: (amount) => `de los que aportas ${amount}`,
+    contributed: 'Aportas',
+    disclaimer:
+      'Empieza en cero y suma cada mes tu ahorro medio, como si lo invirtieras todo. Las rentabilidades anuales son ejemplos, no previsiones. No se incluyen la inflación ni los impuestos.',
+    noMonths: 'Todavía no hay ningún mes completo de movimientos. Las proyecciones necesitan uno para saber cuánto ahorras.',
+    nothingSaved: (amount, period) =>
+      `No hay nada que proyectar: de media, los ingresos menos los gastos han sido ${amount} al mes (${period}).`,
+    portfolio: 'Cartera',
+    portfolioSoon: 'Aquí irán tus acciones, bonos y fondos, que contarán en las proyecciones. Todavía no está disponible.',
   },
   period: {
     ariaLabel: (label) => `Periodo: ${label}`,

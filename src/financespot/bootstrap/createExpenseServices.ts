@@ -22,6 +22,7 @@ import type {
   CategoryRuleUseCases,
   CategoryUseCases,
   ExpenseUseCases,
+  InvestmentUseCases,
   ReceiptUseCases,
 } from '../application/ports/in';
 import { ReceiptParserUnavailableError, type BankConnector, type ReceiptParser } from '../application/ports/out';
@@ -33,6 +34,7 @@ import { CategoryAlertService } from '../application/services/CategoryAlertServi
 import { CategoryRuleService } from '../application/services/CategoryRuleService';
 import { CategoryService } from '../application/services/CategoryService';
 import { ExpenseService } from '../application/services/ExpenseService';
+import { InvestmentService } from '../application/services/InvestmentService';
 import { ReceiptService } from '../application/services/ReceiptService';
 import { ExpensesSource } from '../application/sources/ExpensesSource';
 import { ShoppingSource } from '../application/sources/ShoppingSource';
@@ -49,6 +51,7 @@ export interface ExpenseServices {
   banks: BankImportUseCases;
   approvals: BankApprovalUseCases;
   analytics: AnalyticsUseCases;
+  investments: InvestmentUseCases;
   rules: CategoryRuleUseCases;
   alerts: CategoryAlertUseCases;
   /** Whether ticket photos can be read here, or what is missing. */
@@ -73,6 +76,7 @@ export const createExpenseServices = ({
   const categories = new StaticCategoryRepository(undefined, stores.categories);
   const productCategories = new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES);
   const ids = new RandomIdGenerator();
+  const expensesSource = new ExpensesSource(stores.expenses, categories);
   const bankConnectors: BankConnector[] = [];
   // Bank pulls and Gemini ticket reading go through the Apps Script relay,
   // which runs with the Google sign-in.
@@ -137,9 +141,10 @@ export const createExpenseServices = ({
       ids,
     }),
     analytics: new AnalyticsService([
-      new ExpensesSource(stores.expenses, categories),
+      expensesSource,
       new ShoppingSource(stores.lines, productCategories),
     ]),
+    investments: new InvestmentService({ source: expensesSource }),
     scanning: __GEMINI_DEV_PROXY__ || (accessToken && relayScript) ? 'ready' : relayScript ? 'sign-in' : 'not-configured',
   };
 };

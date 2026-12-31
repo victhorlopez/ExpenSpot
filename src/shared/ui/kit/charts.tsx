@@ -153,6 +153,53 @@ export interface ChartSeries {
   color: SeriesColor;
 }
 
+/** Several measures over the same evenly spaced times, to compare how they develop. */
+export const MultiLineChart = ({
+  data,
+  series,
+  format,
+  formatAxis = format,
+}: {
+  data: readonly { label: string; values: Readonly<Record<string, number>> }[];
+  series: readonly ChartSeries[];
+  format: Format;
+  formatAxis?: Format;
+}) => (
+  <Frame>
+    <ReLineChart data={[...data]} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+      <CartesianGrid {...GRID} />
+      <XAxis {...X_AXIS} interval="preserveStartEnd" minTickGap={24} />
+      <YAxis {...Y_AXIS} width={64} tickFormatter={formatAxis} />
+      <Tooltip
+        {...TOOLTIP}
+        cursor={{ stroke: 'var(--ui-border-strong)' }}
+        formatter={(v) => format(Number(v))}
+        itemSorter={(item) => -Number(item.value)}
+      />
+      <Legend
+        itemSorter={null}
+        formatter={(name) => <span className="text-sm text-muted-foreground">{name}</span>}
+        iconType="circle"
+        iconSize={8}
+        wrapperStyle={{ paddingTop: 12 }}
+      />
+      {series.map((s) => (
+        <Line
+          key={s.id}
+          type="linear"
+          dataKey={(row: (typeof data)[number]) => row.values[s.id] ?? 0}
+          name={s.name}
+          stroke={seriesCss(s.color)}
+          strokeWidth={2}
+          dot={false}
+          activeDot={{ r: 4 }}
+          isAnimationActive={false}
+        />
+      ))}
+    </ReLineChart>
+  </Frame>
+);
+
 /** Totals split into series, stacked in the order given. */
 export const StackedBarChart = ({
   data,

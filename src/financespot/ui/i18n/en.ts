@@ -32,7 +32,22 @@ export const en = {
     receipts: 'Receipts',
   },
   investments: {
-    tbd: 'TBD',
+    projections: 'Projections',
+    horizon: 'How far ahead',
+    years: (count: number) => n(count, 'year'),
+    monthlySavings: 'Saved per month',
+    averageOf: (period: string) => `average, ${period}`,
+    scenarios: { cautious: 'Cautious', expected: 'Expected', optimistic: 'Optimistic' },
+    scenario: (name: string, percent: number) => `${name} (${percent}%)`,
+    putIn: (amount: string) => `of which you put in ${amount}`,
+    contributed: 'You put in',
+    disclaimer:
+      'Starts at zero and adds your average savings every month, as if all of it were invested. The yearly returns are examples, not forecasts. Inflation and taxes are not included.',
+    noMonths: 'There is no complete month of transactions yet. The projections need one to know what you save.',
+    nothingSaved: (amount: string, period: string) =>
+      `There is nothing to project: on average, income minus expenses was ${amount} a month (${period}).`,
+    portfolio: 'Portfolio',
+    portfolioSoon: 'Your stocks, bonds and funds will go here, and count towards the projections. Not available yet.',
   },
   period: {
     ariaLabel: (label: string) => `Period: ${label}`,

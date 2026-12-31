@@ -5,8 +5,9 @@ import type { Category, CategoryInput } from '../../domain/category';
 import type { AlertPeriod, AlertStatus, CategoryAlert } from '../../domain/categoryAlerts';
 import type { BackfillChange, BackfillScope, CategoryRule, RuleField, RuleMatch } from '../../domain/categoryRules';
 import type { Expense } from '../../domain/expense';
-import type { Period } from '../../domain/period';
+import type { MonthKey, Period } from '../../domain/period';
 import type { PendingScan } from '../../domain/pendingScan';
+import type { MonthlySavings } from '../../domain/projection';
 import type { ParsedReceipt, ReceiptLineRecord } from '../../domain/receipt';
 import type { MatchResult } from '../../domain/receiptMatch';
 import type { ApprovedAccount, BankCredentials, BankImportInput, BankInfo, PullProgress, TanHandler } from './out';
@@ -275,6 +276,19 @@ export interface HeldApartSummary {
   /** Within the period: paid (positive lines) and refunded (negative lines, as a positive number). */
   readonly paidCents: number;
   readonly refundedCents: number;
+}
+
+/** What the projections start from. */
+export interface InvestmentOutlook {
+  readonly currentMonth: MonthKey;
+  /** Left out until there is a complete month of transactions. */
+  readonly savings?: MonthlySavings;
+  /** What is already invested. */
+  readonly startCents: number;
+}
+
+export interface InvestmentUseCases {
+  outlook(): Promise<InvestmentOutlook>;
 }
 
 export interface AnalyticsUseCases {

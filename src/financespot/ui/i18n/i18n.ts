@@ -15,21 +15,24 @@ interface MoneySettings {
   moneyLocale: string;
   /** Thousands on a chart axis: "€1.2k". */
   thousands: (k: number) => string;
+  /** The same for millions: "€1.25M". */
+  millions: (m: number) => string;
 }
 
 const commaThousands = (k: number) => `${k.toFixed(1).replace('.', ',')}k €`;
+const commaMillions = (m: number) => `${m.toFixed(2).replace('.', ',')} M€`;
 
 const SETTINGS: Record<Language, MoneySettings> = {
-  en: { messages: en, moneyLocale: 'de-DE', thousands: (k) => `€${k.toFixed(1)}k` },
-  ca: { messages: ca, moneyLocale: 'ca-ES', thousands: commaThousands },
-  es: { messages: es, moneyLocale: 'es-ES', thousands: commaThousands },
+  en: { messages: en, moneyLocale: 'de-DE', thousands: (k) => `€${k.toFixed(1)}k`, millions: (m) => `€${m.toFixed(2)}M` },
+  ca: { messages: ca, moneyLocale: 'ca-ES', thousands: commaThousands, millions: commaMillions },
+  es: { messages: es, moneyLocale: 'es-ES', thousands: commaThousands, millions: commaMillions },
 };
 
 const BUILT_IN_NAME = new Map([...DEFAULT_CATEGORIES, ...DEFAULT_PRODUCT_CATEGORIES].map((c) => [c.id, c.name]));
 
 /** FinanceSpot's texts and formats: the shared ones, plus how amounts, months and categories are shown. */
 export const createExpenseI18n = (language: Language) => {
-  const { messages, moneyLocale, thousands } = SETTINGS[language];
+  const { messages, moneyLocale, thousands, millions } = SETTINGS[language];
   const shared = createI18n(language, messages);
   const { t, date } = shared;
 
@@ -51,9 +54,13 @@ export const createExpenseI18n = (language: Language) => {
   return {
     ...shared,
     eur,
+    /** Without cents, for estimates. */
+    eurWhole: (cents: number) =>
+      new Intl.NumberFormat(moneyLocale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100),
     /** Compact axis label: "€1.2k". */
     eurShort: (cents: number) => {
       const v = cents / 100;
+      if (Math.abs(v) >= 1_000_000) return millions(v / 1_000_000);
       if (Math.abs(v) >= 1000) return thousands(v / 1000);
       return language === 'en' ? `€${Math.round(v)}` : `${Math.round(v)} €`;
     },
