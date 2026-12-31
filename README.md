@@ -110,11 +110,16 @@ no Google login is stored on GitHub. Set up once:
 1. Turn on the Apps Script API at <https://script.google.com/home/usersettings>.
 2. In `.env.local`, set `APPS_SCRIPT_ID` (Apps Script → *Project Settings* → Script ID),
    next to the deployment ID in `VITE_COMDIRECT_SCRIPT_ID`.
-3. `npm run relay:login`. The login is kept in your user folder; `npm run relay:logout` removes it.
-4. `npm run relay:deploy`. It shows what will change on the live script and asks first.
-5. `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone).
+3. `npm run relay:deploy`. It opens the browser to sign in, shows what will change on the
+   live script and asks first.
+4. `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone).
 
-From then on, a push to `main` that changes `apps-script/` deploys the relay first. If
+Every deploy asks you to sign in, only for access to Apps Script projects and deployments.
+The login is kept in a temporary folder, and when the deploy ends, or fails, the access is
+cancelled at Google.
+
+From then on, a push to `main` that changes `apps-script/` deploys the relay first;
+other pushes do not ask you to sign in. If
 that fails, or the live script was edited online, nothing is pushed; check it with
 `npm run relay:deploy`, or push anyway with `git push --no-verify`. Git also runs the hook
 for `git push --dry-run`, so that deploys too. Script properties are never touched.

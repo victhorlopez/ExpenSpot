@@ -10,9 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "relay:login": "node scripts/deploy-relay.mjs login",
-    "relay:deploy": "node scripts/deploy-relay.mjs",
-    "relay:logout": "node scripts/deploy-relay.mjs logout"
+    "relay:deploy": "node scripts/deploy-relay.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",

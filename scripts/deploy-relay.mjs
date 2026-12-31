@@ -1,12 +1,10 @@
 // Deploys apps-script/ to the live relay from this PC. See README "Deploying the relay".
-//   npm run relay:login    sign clasp in (once)
-//   npm run relay:deploy   test, show what changes, ask, then deploy
-//   npm run relay:logout   remove the login from this PC
+//   npm run relay:deploy   test, sign in, show what changes, ask, then deploy
 // .githooks/pre-push runs it too, when a push to main changes apps-script/.
 //
-// The Google login stays in clasp's own file in your user folder. clasp works in a
-// temporary folder, so none of its files end up in the repo.
-import { spawnSync } from 'node:child_process';
+// Every deploy signs in to Google in the browser and cancels that access when it ends.
+// clasp works in a temporary folder, so neither the login nor its files are kept.
+import { spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -25,6 +23,12 @@ import { parseEnv } from 'node:util';
 
 // Run through npx at a fixed version: as a dependency it would add hundreds of packages.
 const CLASP = '@google/clasp@3.4.1';
+// All a deploy needs. clasp's default login also covers Google Cloud and Drive.
+const SCOPES = [
+  'https://www.googleapis.com/auth/script.projects',
+  'https://www.googleapis.com/auth/script.deployments',
+];
+const SIGN_IN_MINUTES = 3;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 class DeployError extends Error {}
@@ -41,7 +45,60 @@ const run = (command, { cwd = ROOT, capture = false } = {}) => {
   return res.stdout;
 };
 
-const clasp = (args, options) => run(`npx --yes ${CLASP} ${args}`, options);
+const claspCommand = (args) => `npx --yes ${CLASP} ${args}`;
+const clasp = (args, options) => run(claspCommand(args), options);
+
+/** Ends a command and everything it started: the shell alone would leave clasp waiting for the sign-in. */
+const killTree = (child) => {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else process.kill(-child.pid, 'SIGKILL');
+};
+
+/** Opens the browser to sign in, asking only for SCOPES; gives up after a few minutes. */
+const signIn = (tmp) => {
+  const cwd = claspProject(path.join(tmp, 'login'), 'login');
+  // clasp takes the permissions to ask for from the project's manifest.
+  writeFileSync(path.join(cwd, 'src', 'appsscript.json'), JSON.stringify({ oauthScopes: SCOPES }));
+  console.log(`\nSign in with the Google account that owns the relay (within ${SIGN_IN_MINUTES} minutes).`);
+  return new Promise((resolve, reject) => {
+    const child = spawn(claspCommand('login --use-project-scopes'), {
+      cwd,
+      shell: true,
+      stdio: ['ignore', 'inherit', 'inherit'],
+      detached: process.platform !== 'win32',
+    });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, SIGN_IN_MINUTES * 60_000);
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new DeployError(timedOut ? 'Nobody signed in, so the relay was not deployed.' : 'The Google sign-in did not finish.'));
+    });
+  });
+};
+
+/** Cancels the access at Google; deleting the file alone would leave it valid. */
+const signOut = async (authFile) => {
+  if (!existsSync(authFile)) return;
+  try {
+    const { refresh_token, access_token } = JSON.parse(readFileSync(authFile, 'utf8')).tokens.default;
+    const res = await fetch('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      body: new URLSearchParams({ token: refresh_token ?? access_token }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    console.log('Signed out: the access was cancelled at Google.');
+  } catch (e) {
+    console.error(
+      `\nCould not cancel the Google access (${e.message}).\nRemove clasp yourself at https://myaccount.google.com/connections`,
+    );
+  }
+};
 
 const readIds = () => {
   const file = path.join(ROOT, '.env.local');
@@ -107,8 +164,14 @@ const differs = (cwd, from, to, { quiet = false } = {}) => {
 const confirm = async (question) => {
   if (!process.stdin.isTTY) throw new DeployError('Run this in a terminal: it asks before changing the live relay.');
   const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const stop = new AbortController();
+  // Ctrl+C means no; ending here instead would skip the sign-out.
+  rl.on('SIGINT', () => stop.abort());
   try {
-    return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim());
+    return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `, { signal: stop.signal })).trim());
+  } catch (e) {
+    if (e.name === 'AbortError') return false;
+    throw e;
   } finally {
     rl.close();
   }
@@ -123,10 +186,17 @@ const deploy = async (pushed) => {
   const { scriptId, deploymentId } = readIds();
 
   const tmp = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'expenspot-relay-')));
+  const authFile = path.join(tmp, 'login.json');
+  process.env.clasp_config_auth = authFile; // clasp keeps its login here instead of in the user folder
+  // Ctrl+C stops the running command, which then fails; this script goes on to sign out.
+  const ignore = () => {};
+  process.on('SIGINT', ignore);
   try {
     const live = claspProject(path.join(tmp, 'live'), scriptId);
     const repo = claspProject(path.join(tmp, 'repo'), scriptId);
     writeScript(path.join(repo, 'src'), pushed?.commit);
+
+    await signIn(tmp);
 
     // Check the target before touching anything.
     const deployments = JSON.parse(clasp('list-deployments --json', { cwd: live, capture: true }));
@@ -162,7 +232,9 @@ const deploy = async (pushed) => {
     }
     console.log('\nRelay deployed. Its id is unchanged, so the app needs no rebuild.');
   } finally {
+    await signOut(authFile);
     rmSync(tmp, { recursive: true, force: true });
+    process.off('SIGINT', ignore);
   }
 };
 
@@ -189,9 +261,7 @@ const prePush = async () => {
 
 try {
   const command = process.argv[2];
-  if (command === 'login') clasp('login');
-  else if (command === 'logout') clasp('logout');
-  else if (command === 'pre-push') await prePush();
+  if (command === 'pre-push') await prePush();
   else if (command === undefined) {
     run('npm test');
     await deploy();
