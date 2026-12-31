@@ -26,6 +26,8 @@ export interface HealthProfile {
   readonly id: string;
   readonly heightCm?: number;
   readonly goalKg?: number;
+  /** Weigh-ins from Zepp Life that were deleted here, so that they do not come back. */
+  readonly removedIds?: readonly string[];
 }
 
 export const METRICS = ['kg', 'bmi', 'fatPct', 'muscleKg', 'waterPct', 'visceralFat', 'boneKg', 'basalKcal'] as const;

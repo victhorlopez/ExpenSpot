@@ -48,6 +48,29 @@ describe('HealthService', () => {
     await expect(svc.save({ time: '2026-12-29T06:30:00.000Z', kg: 0 })).rejects.toThrow('20 and 300');
   });
 
+  it('pulls what is new, keeps corrections, and does not bring back what was deleted', async () => {
+    const weighIns = new InMemoryRecordStore<WeighIn>();
+    const profiles = new InMemoryRecordStore<HealthProfile>();
+    const w = (id: string, day: string, kg: number): WeighIn => ({ id: `zepp:${id}`, time: `2026-12-${day}T06:30:00.000Z`, kg });
+    const scale = [w('1', '01', 80), w('2', '10', 79)];
+    const asked: number[] = [];
+    const svc = new HealthService({ weighIns, profiles, file: zeppCsv, ids: { next: () => 'x' }, scale: { since: async (from) => { asked.push(from); return scale; } } });
+    expect(svc.canPull).toBe(true);
+    expect(await svc.pull()).toBe(2);
+    await svc.save({ id: 'zepp:1', time: scale[0].time, kg: 80.5 });
+    await svc.remove('zepp:2');
+    await svc.saveProfile({ goalKg: 75 });
+    // As it comes back from the spreadsheet.
+    const [profile] = fromRows(toRows(await profiles.list())).records as unknown as HealthProfile[];
+    await profiles.save(profile);
+    scale.push(w('3', '12', 78.5));
+    expect(await svc.pull()).toBe(1);
+    expect((await svc.weighIns()).map((x) => [x.id, x.kg])).toEqual([['zepp:3', 78.5], ['zepp:1', 80.5]]);
+    expect(await svc.profile()).toMatchObject({ goalKg: 75, removedIds: ['zepp:2'] });
+    expect(asked).toEqual([0, Date.parse('2026-11-01T06:30:00.000Z')]);
+    expect(setup().svc.canPull).toBe(false);
+  });
+
   it('keeps one profile, and everything survives the spreadsheet', async () => {
     const { svc, weighIns } = setup();
     expect(await svc.profile()).toEqual({ id: 'profile' });

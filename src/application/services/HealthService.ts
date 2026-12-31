@@ -1,12 +1,15 @@
 import { byTime, checkProfile, checkWeighIn, type HealthProfile, type WeighIn } from '../../domain/health';
 import type { HealthUseCases, WeighInInput, WeighInPreview } from '../ports/in';
-import type { HealthProfileRepository, IdGenerator, WeighInFileReader, WeighInRepository } from '../ports/out';
+import type { HealthProfileRepository, IdGenerator, ScaleRecords, WeighInFileReader, WeighInRepository } from '../ports/out';
 
 const PROFILE_ID = 'profile';
+/** The scale may send older weigh-ins late, when the phone was not near. */
+const LATE = 30 * 86_400_000;
+const fromZepp = (id: string) => id.startsWith('zepp:');
 
 export class HealthService implements HealthUseCases {
   constructor(
-    private readonly d: { weighIns: WeighInRepository; profiles: HealthProfileRepository; file: WeighInFileReader; ids: IdGenerator },
+    private readonly d: { weighIns: WeighInRepository; profiles: HealthProfileRepository; file: WeighInFileReader; scale?: ScaleRecords; ids: IdGenerator },
   ) {}
 
   async weighIns(): Promise<WeighIn[]> {
@@ -22,13 +25,16 @@ export class HealthService implements HealthUseCases {
   }
 
   async remove(id: string): Promise<void> {
+    if (fromZepp(id)) {
+      const profile = await this.profile();
+      await this.d.profiles.save({ ...profile, removedIds: [...new Set([...(profile.removedIds ?? []), id])] });
+    }
     await this.d.weighIns.remove(id);
   }
 
   async preview(file: string): Promise<WeighInPreview> {
     const { weighIns, skipped } = this.d.file.read(file);
-    const have = new Set((await this.d.weighIns.list()).map((w) => w.id));
-    const fresh = byTime(weighIns.filter((w) => !have.has(w.id)));
+    const fresh = await this.unknown(weighIns, await this.d.weighIns.list());
     return { fresh, known: weighIns.length - fresh.length, skipped };
   }
 
@@ -36,12 +42,36 @@ export class HealthService implements HealthUseCases {
     if (weighIns.length) await this.d.weighIns.saveMany([...weighIns]);
   }
 
-  async profile(): Promise<HealthProfile> {
-    return (await this.d.profiles.list()).find((p) => p.id === PROFILE_ID) ?? { id: PROFILE_ID };
+  get canPull(): boolean {
+    return !!this.d.scale;
   }
 
-  async saveProfile(profile: Omit<HealthProfile, 'id'>): Promise<void> {
-    const next = { ...profile, id: PROFILE_ID };
+  async pull(): Promise<number> {
+    if (!this.d.scale) return 0;
+    const have = await this.d.weighIns.list();
+    const newest = byTime(have.filter((w) => fromZepp(w.id))).at(-1);
+    const fresh = await this.unknown(await this.d.scale.since(newest ? Date.parse(newest.time) - LATE : 0), have);
+    await this.import(fresh);
+    return fresh.length;
+  }
+
+  /** Neither here already nor deleted before. */
+  private async unknown(weighIns: readonly WeighIn[], have: readonly WeighIn[]): Promise<WeighIn[]> {
+    const known = new Set([...have.map((w) => w.id), ...((await this.profile()).removedIds ?? [])]);
+    return byTime(weighIns.filter((w) => !known.has(w.id)));
+  }
+
+  async profile(): Promise<HealthProfile> {
+    const saved = (await this.d.profiles.list()).find((p) => p.id === PROFILE_ID);
+    if (!saved) return { id: PROFILE_ID };
+    // The spreadsheet keeps lists as JSON text.
+    const removed = saved.removedIds as unknown;
+    return typeof removed === 'string' ? { ...saved, removedIds: removed ? (JSON.parse(removed) as string[]) : [] } : saved;
+  }
+
+  async saveProfile({ heightCm, goalKg }: Pick<HealthProfile, 'heightCm' | 'goalKg'>): Promise<void> {
+    const { removedIds } = await this.profile();
+    const next: HealthProfile = { id: PROFILE_ID, heightCm, goalKg, ...(removedIds && { removedIds }) };
     checkProfile(next);
     await this.d.profiles.save(next);
   }

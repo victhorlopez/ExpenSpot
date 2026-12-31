@@ -47,7 +47,7 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 - **Progress:** a small chart in Training of how the weight of an exercise goes from day to day; choose which one.
 - **Health:** your weight over a month, three months, a year or all of it, how fast it changes, and how far
   your goal is. With a body composition scale, also body fat, muscle, water and more. Weights are typed in, or
-  imported from Zepp Life's own data export (the CSV file in its `BODY` folder); importing again adds only new ones.
+  imported from Zepp Life's own data export (the CSV file in its `BODY` folder), or pulled from [Zepp Life](#zepp-life) with a button; only new ones are added.
 - **Offline:** once you have opened the app signed in on a device, FitSpot works there without a connection.
   Changes wait on the device and go to your spreadsheet the next time you are online and signed in. If the
   same thing was changed in two places, the one sent last stays. Signing out removes the copy from the
@@ -147,6 +147,7 @@ transactions or photos.
    | Receipt scanning | `GEMINI_API_KEY`, see [step 5](#5-turn-on-receipt-scanning-optional) |
    | comdirect (optional) | `COMDIRECT_CLIENT_ID` and `COMDIRECT_CLIENT_SECRET`, to not type them at each pull |
    | Other banks | `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY`, see [Enable Banking](#enable-banking) |
+   | Weights from Zepp Life | `ZEPP_USER_ID` and `ZEPP_APP_TOKEN`, see [Zepp Life](#zepp-life) |
 
 4. In the app, sign out and in again to grant the new permission.
 
@@ -263,6 +264,25 @@ check the first pull of each bank against its own app.
   `/enable-banking-dev/revoke` withdraws all approvals. It is not part of the published app.
 - **Bank list:** `npm run banks:update` refreshes `banks.json` from their public list.
 - Only accounts and transactions in euros are supported.
+
+### Zepp Life
+
+**Pull from Zepp Life** in *Health* fetches the weigh-ins of your scale. It uses the API of Zepp's own app,
+which is not an official one: it can stop working at any time. Importing the export file does not depend on it.
+It needs the relay, and the relay only reads weight records.
+
+1. In a desktop browser, open <https://user.huami.com/privacy2/index.html#/>, choose *Export data* and sign
+   in with your Zepp Life account. You do not need to export anything.
+2. Open the developer tools (F12) → *Application* → *Cookies* → the `huami.com` site, and copy the values of
+   `userid` and `apptoken`.
+3. In the relay's *Script properties*, add them as `ZEPP_USER_ID` and `ZEPP_APP_TOKEN`.
+4. Deploy the relay if the live one does not have the Zepp code yet: see [Deploying the relay](#deploying-the-relay).
+
+The token gives access to your whole Zepp account, so keep it only there. It expires after some weeks; the app
+then asks for a new one, and you repeat steps 1 to 3. If the pull finds nothing although you have weigh-ins,
+your account may be on another server: add its name as `ZEPP_HOST`, such as `api-mifit-us3.zepp.com`.
+
+A weigh-in you delete in FitSpot does not come back with the next pull.
 
 ### Deploying the relay
 

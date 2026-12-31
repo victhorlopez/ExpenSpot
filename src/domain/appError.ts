@@ -92,6 +92,12 @@ export const ERROR_TEXT = {
   bodyFatInvalid: 'Enter a body fat between 0 and 80%',
   heightInvalid: 'Enter a height between 80 and 250 cm',
   weighInFile: 'This is not a weight file from Zepp Life. In its export, choose the CSV file in the BODY folder.',
+  zeppNotSetUp: 'Zepp Life is not set up. Add ZEPP_USER_ID and ZEPP_APP_TOKEN to the script properties of your relay (see the README).',
+  zeppToken: 'Zepp Life no longer accepts the token. Copy a new one into ZEPP_APP_TOKEN in the script properties of your relay (see the README).',
+  zeppFailed: 'Zepp Life did not answer as expected ({status}): {reason}',
+  zeppRelayDenied:
+    'Google refused to run the relay. It only works for the Google account that set it up; if that is you, sign out and in again.',
+  zeppRelayFailed: 'Zepp Life relay failed: {reason}',
 
   sessionExpired: 'Your Google session expired. Sign in again to keep saving.',
   googleSignInLoad: 'Could not load Google sign-in. Check your connection or ad blocker.',

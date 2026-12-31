@@ -327,7 +327,7 @@ export interface WeighInInput {
 
 export interface WeighInPreview {
   readonly fresh: readonly WeighIn[];
-  /** Already here, from an earlier import. */
+  /** Already here from an earlier import, or deleted since. */
   readonly known: number;
   /** Rows that are not a person's weight. */
   readonly skipped: number;
@@ -342,6 +342,10 @@ export interface HealthUseCases {
   /** Reads Zepp Life's export without saving anything. */
   preview(file: string): Promise<WeighInPreview>;
   import(weighIns: readonly WeighIn[]): Promise<void>;
+  /** Whether `pull` works here: it needs the Google sign-in and the relay. */
+  readonly canPull: boolean;
+  /** Fetches the new weigh-ins from Zepp Life and says how many there were. */
+  pull(): Promise<number>;
   profile(): Promise<HealthProfile>;
-  saveProfile(profile: Omit<HealthProfile, 'id'>): Promise<void>;
+  saveProfile(profile: Pick<HealthProfile, 'heightCm' | 'goalKg'>): Promise<void>;
 }

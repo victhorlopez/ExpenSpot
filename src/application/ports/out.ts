@@ -50,6 +50,12 @@ export interface WeighInFileReader {
   read(file: string): { weighIns: WeighIn[]; /** Rows without a usable weight. */ skipped: number };
 }
 
+/** Weigh-ins straight from where the scale keeps them. */
+export interface ScaleRecords {
+  /** All from this time on, in epoch milliseconds. */
+  since(from: number): Promise<WeighIn[]>;
+}
+
 /** The workout being done, on this device only. */
 export interface ActiveWorkoutStore {
   get(): ActiveWorkout | undefined;

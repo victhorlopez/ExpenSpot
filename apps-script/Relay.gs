@@ -1,5 +1,5 @@
 /**
- * ExpenSpot relay: comdirect and Enable Banking requests, and Gemini ticket reading.
+ * ExpenSpot relay: comdirect and Enable Banking requests, Gemini ticket reading, and Zepp Life weights.
  *
  * Browsers may not call api.comdirect.de (it refuses cross-site requests), so the
  * ExpenSpot page asks this script to forward each request, through the Apps Script
@@ -156,4 +156,30 @@ function pem_(text) {
   var found = /-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/.exec(text.replace(/\\n/g, ' '));
   if (!found) throw new Error('ENABLE_BANKING_PRIVATE_KEY must start with BEGIN PRIVATE KEY. See "Enable Banking" in the README.');
   return '-----BEGIN PRIVATE KEY-----\n' + found[1].replace(/\s+/g, '').match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----\n';
+}
+
+/**
+ * Zepp Life: reads your weight records, and nothing else, with the API its own app uses.
+ * It is not an official one. Your sign-in there is kept in this script's Script Properties:
+ *   ZEPP_USER_ID    the cookie "userid"
+ *   ZEPP_APP_TOKEN  the cookie "apptoken"; it expires after some weeks
+ *   ZEPP_HOST       optional, when your account is on another server
+ */
+var ZEPP_HOST_NAME = /^api-mifit[a-z0-9-]*\.(zepp|huami)\.com$/;
+
+/** One page of records up to a time in epoch seconds. Status 0: not set up. */
+function zeppWeights(toTime) {
+  var props = PropertiesService.getScriptProperties();
+  var user = (props.getProperty('ZEPP_USER_ID') || '').trim();
+  var token = (props.getProperty('ZEPP_APP_TOKEN') || '').trim();
+  var host = (props.getProperty('ZEPP_HOST') || '').trim() || 'api-mifit.zepp.com';
+  if (!user || !token) return { status: 0, body: '' };
+  if (!/^\d+$/.test(user)) throw new Error('ZEPP_USER_ID must be a number.');
+  if (!ZEPP_HOST_NAME.test(host)) throw new Error('ZEPP_HOST is not a Zepp server: ' + host);
+  if (typeof toTime !== 'number' || !isFinite(toTime)) throw new Error('Not a time: ' + toTime);
+  var res = UrlFetchApp.fetch(
+    'https://' + host + '/users/' + user + '/members/-1/weightRecords?limit=200&toTime=' + Math.floor(toTime),
+    { method: 'get', headers: { apptoken: token }, muteHttpExceptions: true, followRedirects: false }
+  );
+  return { status: res.getResponseCode(), body: res.getContentText() };
 }

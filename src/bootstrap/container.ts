@@ -22,6 +22,7 @@ import { LocalActiveWorkoutStore } from '../adapters/out/local/LocalActiveWorkou
 import { LocalPendingApprovalStore } from '../adapters/out/local/LocalPendingApprovalStore';
 import { InMemoryActiveWorkoutStore } from '../adapters/out/memory/InMemoryActiveWorkoutStore';
 import { InMemoryPendingScanStore } from '../adapters/out/memory/InMemoryPendingScanStore';
+import { zeppApi, zeppViaAppsScript } from '../adapters/out/zepp/ZeppApi';
 import { zeppCsv } from '../adapters/out/zepp/zeppCsv';
 import type {
   AccountUseCases,
@@ -372,9 +373,11 @@ const fitServices = (
   { demo, profile, google, lastEmail, ids }: { demo: boolean; profile: string; google?: GoogleData; lastEmail?: string | null; ids: IdGenerator },
 ): Pick<AppServices, 'training' | 'health' | 'fitSync' | 'fitOffline'> => {
   const owner = google?.email ?? lastEmail;
+  const relayScript = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
+  const scale = google && relayScript ? zeppApi(zeppViaAppsScript(google.accessToken, relayScript)) : undefined;
   const services = (s: Pick<Stores, keyof ReturnType<typeof fitKeys>>, active: ActiveWorkoutStore) => ({
     training: new TrainingService({ routines: s.routines, log: s.trainingLog, active }),
-    health: new HealthService({ weighIns: s.weighIns, profiles: s.healthProfile, file: zeppCsv, ids }),
+    health: new HealthService({ weighIns: s.weighIns, profiles: s.healthProfile, file: zeppCsv, scale, ids }),
   });
   if (owner && (google || Object.values(fitKeys(owner)).every((key) => hasDeviceCopy(key)))) {
     const keys = fitKeys(owner);

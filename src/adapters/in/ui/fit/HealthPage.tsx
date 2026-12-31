@@ -39,6 +39,8 @@ export const HealthPage = () => {
   const [removing, setRemoving] = useState<WeighIn>();
   const [shown, setShown] = useState(PAGE);
   const [error, setError] = useState<string>();
+  const [pulling, setPulling] = useState(false);
+  const [pulled, setPulled] = useState<number>();
 
   const run = async (action: () => Promise<void>) => {
     try {
@@ -49,6 +51,12 @@ export const HealthPage = () => {
       setError(errorText(e));
     }
     reload();
+  };
+  const pull = async () => {
+    setPulling(true);
+    setPulled(undefined);
+    await run(async () => setPulled(await health.pull()));
+    setPulling(false);
   };
   const close = () => {
     setError(undefined);
@@ -86,13 +94,17 @@ export const HealthPage = () => {
       <div className="page-head">
         <PageTitle>{t.health.title}</PageTitle>
         <div className="row">
-          <Button variant="outlined" onClick={() => setOpen({ form: 'import' })}>{t.health.import}</Button>
+          {health.canPull && (
+            <Button variant="outlined" disabled={pulling} onClick={() => void pull()}>{pulling ? t.health.pulling : t.health.pull}</Button>
+          )}
+          <Button variant="outlined" onClick={() => setOpen({ form: 'import' })}>{health.canPull ? t.health.importFile : t.health.import}</Button>
           <Button variant="outlined" onClick={() => setOpen({ form: 'profile' })}>{t.health.goalHeight}</Button>
           <Button onClick={() => setOpen({ form: 'add' })}><Icon name="add" /> {t.health.add}</Button>
         </div>
       </div>
       {state.status === 'error' && <Banner tone="error">{t.health.loadError(errorText(state.error))}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
+      {pulled !== undefined && <Banner>{t.health.pulled(pulled)}</Banner>}
       <WaitingBanner onSent={reload} />
       {!state.data && state.status === 'loading' && <Card><Text muted>{t.common.loading}</Text></Card>}
 
