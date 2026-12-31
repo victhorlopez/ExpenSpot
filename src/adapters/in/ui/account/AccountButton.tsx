@@ -20,7 +20,7 @@ export const AccountButton = ({ account, sheetUrl }: { account: GoogleAccount; s
       return (
         <div className="account">
           {state.error && <ErrorText title={errorText(state.error)}>{t.account.signInFailed}</ErrorText>}
-          <Button variant="outlined" size="sm" onClick={signIn}>
+          <Button variant="outlined" size="sm" title={state.lastEmail ? t.account.continueAs(state.lastEmail) : undefined} onClick={signIn}>
             <Text lines={1}>{state.lastEmail ? t.account.continueAs(state.lastEmail) : t.account.signInGoogle}</Text>
           </Button>
         </div>
