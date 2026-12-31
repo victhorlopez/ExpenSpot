@@ -1,6 +1,7 @@
-import { Banner, Button, Card, IconButton, LinkButton, Select, Table, TBody, Td, TextField, TFoot, Th, THead, Tr } from '@kit';
+import { Banner, Button, Card, FilterButton, IconButton, LinkButton, Select, Table, TBody, Td, TextField, TFoot, Th, THead, Tr } from '@kit';
 import { Fragment, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import type { Expense } from '../../../../domain/expense';
 import { contains } from '../../../../domain/period';
 import { categoryName } from '../common/colors';
 import { eur } from '../common/format';
@@ -20,6 +21,10 @@ const SOURCES = [
   { value: 'bank', label: 'Bank import' },
 ];
 
+/** Descriptions often name the merchant already; only show it on its own when it adds something. */
+const showsMerchant = (e: Expense) =>
+  !!e.merchant && !e.description.toLowerCase().includes(e.merchant.toLowerCase());
+
 export const TransactionsPage = () => {
   const { expenses, receipts } = useServices();
   const bankSync = useBankSync();
@@ -31,6 +36,8 @@ export const TransactionsPage = () => {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true });
   const [open, setOpen] = useState<string | null>(null);
+  /** Phones only: the filters are always visible on wider screens. */
+  const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
 
@@ -76,6 +83,7 @@ export const TransactionsPage = () => {
 
   return (
     <div className="page">
+      <div className={`tx-head ${showFilters ? 'filters-open' : ''}`}>
       <div className="page-head">
         <h1>Transactions</h1>
         <div className="row">
@@ -90,6 +98,10 @@ export const TransactionsPage = () => {
         <div className="grow">
           <TextField type="search" placeholder="Search description or merchant" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" width="full" />
         </div>
+        <div className="tx-filter-toggle">
+          <FilterButton open={showFilters} count={(category ? 1 : 0) + (source ? 1 : 0)} onClick={() => setShowFilters((v) => !v)} />
+        </div>
+        <div className="tx-filters">
         <Select
           aria-label="Category"
           value={category}
@@ -98,7 +110,11 @@ export const TransactionsPage = () => {
         />
         <Select aria-label="Source" value={source} onChange={setSource} options={SOURCES} />
         <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? 'Close' : '+ Category'}</Button>
-        <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : '+ Add expense'}</Button>
+        </div>
+        <div className="tx-add">
+          <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : '+ Add expense'}</Button>
+        </div>
+      </div>
       </div>
 
       {showCategoryForm && <CategoryForm onAdded={reload} />}
@@ -112,7 +128,7 @@ export const TransactionsPage = () => {
           {rows.length === 0 ? (
             <span className="muted">No transactions match these filters.</span>
           ) : (
-            <div className="table-scroll">
+            <div className="table-scroll tx-table">
               <Table>
                 <THead>
                   <Tr>
@@ -130,15 +146,19 @@ export const TransactionsPage = () => {
                         <Tr>
                           <Td>{e.date}</Td>
                           <Td>
-                            <div className="desc-cell" title={e.description}>
-                            {lines.length > 0 ? (
-                              <LinkButton aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
-                                {open === e.id ? '▾' : '▸'} {e.description} <span className="muted">({lines.length} items)</span>
-                              </LinkButton>
-                            ) : (
-                              e.description
-                            )}
-                            </div>
+                            <button
+                              type="button"
+                              className="desc-toggle"
+                              title={e.description}
+                              aria-expanded={open === e.id}
+                              onClick={() => setOpen(open === e.id ? null : e.id)}
+                            >
+                              {showsMerchant(e) && <span className="desc-merchant">{e.merchant}</span>}
+                              <span className="desc-text">{e.description}</span>
+                              {lines.length > 0 && (
+                                <span className="desc-items">{open === e.id ? '▾' : '▸'} {lines.length} items</span>
+                              )}
+                            </button>
                           </Td>
                           <Td>
                             <div className="row">

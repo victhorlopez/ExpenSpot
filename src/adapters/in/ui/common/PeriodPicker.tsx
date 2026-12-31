@@ -1,10 +1,10 @@
-import { IconButton, SegmentedButtons, Select, TextField } from '@kit';
-import { addMonths, isSingleMonth, period, presetPeriod, type Period, type PeriodPreset } from '../../../../domain/period';
+import { IconButton, MonthRangePicker } from '@kit';
+import { addMonths, period, presetPeriod, type Period, type PeriodPreset } from '../../../../domain/period';
 import { periodLabel } from './format';
 import { currentMonth } from './usePeriod';
 
+// "This month" is the calendar's Reset button.
 const PRESETS: { value: PeriodPreset; label: string }[] = [
-  { value: 'this-month', label: 'This month' },
   { value: 'last-month', label: 'Last month' },
   { value: 'last-3', label: 'Last 3 months' },
   { value: 'ytd', label: 'Year to date' },
@@ -12,37 +12,24 @@ const PRESETS: { value: PeriodPreset; label: string }[] = [
 ];
 
 export const PeriodPicker = ({ value, onChange }: { value: Period; onChange: (p: Period) => void }) => {
-  const single = isSingleMonth(value);
   const today = currentMonth();
+  const shift = (n: number) => onChange(period(addMonths(value.from, n), addMonths(value.to, n)));
   return (
     <div className="period-picker" role="group" aria-label="Period">
-      <SegmentedButtons
-        aria-label="Month or range"
-        value={single ? 'month' : 'range'}
-        options={[{ value: 'month', label: 'Month' }, { value: 'range', label: 'Range' }]}
-        onChange={(v) => onChange(v === 'month' ? period(value.to) : period(addMonths(value.from, -2), value.from))}
-      />
-      {single ? (
-        <div className="stepper">
-          <IconButton label="Previous month" onClick={() => onChange(period(addMonths(value.from, -1)))}>‹</IconButton>
-          <TextField type="month" value={value.from} max={today} aria-label="Month" onChange={(e) => e.target.value && onChange(period(e.target.value))} />
-          <IconButton label="Next month" disabled={value.from >= today} onClick={() => onChange(period(addMonths(value.from, 1)))}>›</IconButton>
-        </div>
-      ) : (
-        <div className="stepper">
-          <TextField type="month" value={value.from} max={today} aria-label="From month" onChange={(e) => e.target.value && onChange(period(e.target.value, value.to))} />
-          <span className="muted">to</span>
-          <TextField type="month" value={value.to} max={today} aria-label="To month" onChange={(e) => e.target.value && onChange(period(value.from, e.target.value))} />
-        </div>
-      )}
-      <Select
-        aria-label="Quick select"
-        value=""
-        placeholder="Quick select"
-        options={PRESETS}
-        onChange={(v) => v && onChange(presetPeriod(v as PeriodPreset, today))}
-      />
-      <span className="period-label">{periodLabel(value)}</span>
+      <div className="stepper">
+        <IconButton label="One month back" onClick={() => shift(-1)}>‹</IconButton>
+        <MonthRangePicker
+          from={value.from}
+          to={value.to}
+          max={today}
+          label={periodLabel(value)}
+          presets={PRESETS}
+          onChange={(from, to) => onChange(period(from, to))}
+          onPreset={(v) => onChange(presetPeriod(v as PeriodPreset, today))}
+          onReset={() => onChange(period(today))}
+        />
+        <IconButton label="One month forward" disabled={value.to >= today} onClick={() => shift(1)}>›</IconButton>
+      </div>
     </div>
   );
 };

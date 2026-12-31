@@ -7,7 +7,8 @@ const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const comdirectScriptId = import.meta.env.VITE_COMDIRECT_SCRIPT_ID;
 // The comdirect relay runs as an Apps Script that calls an outside URL; callers need this scope.
 const extraScopes = comdirectScriptId ? ['https://www.googleapis.com/auth/script.external_request'] : [];
-const auth = clientId ? new GoogleAuth(clientId, extraScopes) : null;
+// Never touch the real spreadsheet while working on an exported copy.
+const auth = clientId && !__LOCAL_SHEET__ ? new GoogleAuth(clientId, extraScopes) : null;
 
 // One open per session: StrictMode runs effects twice, and two concurrent opens
 // race to add the same missing tabs, which Sheets resolves as "<Tab>_conflict…".

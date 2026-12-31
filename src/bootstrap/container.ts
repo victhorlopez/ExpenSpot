@@ -3,6 +3,7 @@ import { ComdirectConnector } from '../adapters/out/comdirect/ComdirectConnector
 import { appsScriptRelay } from '../adapters/out/google/AppsScriptRelay';
 import type { GoogleSession } from '../adapters/out/google/GoogleAuth';
 import { SheetsClient } from '../adapters/out/google/SheetsClient';
+import { fromRows, type Cell } from '../adapters/out/google/rows';
 import { SheetsRecordStore } from '../adapters/out/google/SheetsRecordStore';
 import { RandomIdGenerator } from '../adapters/out/ids/RandomIdGenerator';
 import { LocalStorageRecordStore } from '../adapters/out/local/LocalStorageRecordStore';
@@ -118,6 +119,25 @@ const TABS = {
 } as const;
 const PROFILE_TAB = 'Profile';
 
+/** Dev only: the exported spreadsheet, held in memory. Edits work but are gone on reload. */
+export const openSheetFileStores = async (): Promise<Stores> => {
+  const res = await fetch('/sheet-dev');
+  if (!res.ok) throw new Error(`Could not read ExpenSpot.xlsx (${res.status})`);
+  const tabs = (await res.json()) as Record<string, (Cell | null)[][]>;
+  const store = <T extends { readonly id: string }>(tab: string) =>
+    new InMemoryRecordStore(fromRows<T>((tabs[tab] ?? []).map((row) => row.map((c) => c ?? ''))).records);
+  return {
+    expenses: store(TABS.expenses),
+    lines: store(TABS.lines),
+    corrections: store(TABS.corrections),
+    bankSync: store(TABS.bankSync),
+    bankTransactions: store(TABS.bankTransactions),
+    categories: store(TABS.categories),
+    rules: store(TABS.rules),
+    alerts: store(TABS.alerts),
+  };
+};
+
 /**
  * Opens (or creates) the user's ExpenSpot spreadsheet and returns stores backed by it.
  * The first time, anything saved locally before signing in is copied up.
@@ -172,8 +192,9 @@ export const createServices = ({
   profile = 'personal',
   demo = false,
   google,
-}: { profile?: string; demo?: boolean; google?: GoogleData } = {}): AppServices => {
-  const stores = demo ? demoStores() : (google?.stores ?? localStores(profile));
+  sheetFile,
+}: { profile?: string; demo?: boolean; google?: GoogleData; sheetFile?: Stores } = {}): AppServices => {
+  const stores = sheetFile ?? (demo ? demoStores() : (google?.stores ?? localStores(profile)));
   const categories = new StaticCategoryRepository(undefined, stores.categories);
   const productCategories = new StaticCategoryRepository(DEFAULT_PRODUCT_CATEGORIES);
   const ids = new RandomIdGenerator();
@@ -190,7 +211,7 @@ export const createServices = ({
     alerts: new CategoryAlertService({ alerts: stores.alerts, categories, expenses: stores.expenses, ids }),
     receipts: new ReceiptService({
       parser: receiptParser(google, relayScript),
-      pending: demo ? new InMemoryPendingScanStore() : new IndexedDbPendingScanStore(),
+      pending: demo || sheetFile ? new InMemoryPendingScanStore() : new IndexedDbPendingScanStore(),
       images: new InMemoryImageStore(),
       expenses: stores.expenses,
       lines: stores.lines,

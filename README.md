@@ -7,9 +7,18 @@ Static personal expense tracker (React + TypeScript), built with a hexagonal arc
 ```sh
 npm install
 npm run dev     # http://localhost:5173
+npm run dev:sheet  # same, with your own data from ExpenSpot.xlsx (see below)
 npm test
 npm run build   # output in dist/, served at /ExpenSpot/
 ```
+
+### Testing with your own data
+
+In Google Sheets, open the `ExpenSpot` spreadsheet, choose *File → Download →
+Microsoft Excel (.xlsx)* and save it as `ExpenSpot.xlsx` in the project folder
+(git ignores it). `npm run dev:sheet` then runs the app on that copy. Google
+sign-in is off in this mode, so your real spreadsheet is never touched; edits stay
+in memory and are gone on reload. Download the file again to get newer data.
 
 ## Architecture
 

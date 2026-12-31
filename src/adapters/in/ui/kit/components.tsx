@@ -4,6 +4,7 @@
  * out), so swapping shadcn/Tailwind for something else means rewriting this
  * file, not the pages.
  */
+import { Funnel } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Alert as ShAlert } from './shadcn/alert';
 import { Badge } from './shadcn/badge';
@@ -57,6 +58,14 @@ export const LinkButton = (props: Omit<ComponentProps<'button'>, 'className' | '
     className="cursor-pointer text-left text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
     {...props}
   />
+);
+
+/** Opens and closes a filter panel; shows how many filters are active. */
+export const FilterButton = ({ open, count, onClick }: { open: boolean; count: number; onClick: () => void }) => (
+  <Button variant={open || count > 0 ? 'tonal' : 'outlined'} aria-expanded={open} onClick={onClick}>
+    <Funnel aria-hidden />
+    Filters{count > 0 && ` (${count})`}
+  </Button>
 );
 
 /* ---------- Surfaces ---------- */

@@ -9,3 +9,6 @@ interface ImportMetaEnv {
 
 /** True in `npm run dev` when GEMINI_API_KEY is set in .env.local (see vite.config.ts). */
 declare const __GEMINI_DEV_PROXY__: boolean;
+
+/** True in `npm run dev:sheet`, which runs on an exported ExpenSpot.xlsx (see vite.config.ts). */
+declare const __LOCAL_SHEET__: boolean;

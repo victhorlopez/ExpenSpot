@@ -6,3 +6,6 @@ dist
 comdirect_rest_api_swagger.json
 *.tsbuildinfo
 ticket.jpg
+ticket2.jpg
+# Your exported spreadsheet, for npm run dev:sheet
+*.xlsx

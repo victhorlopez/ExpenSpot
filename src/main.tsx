@@ -2,7 +2,7 @@ import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './adapters/in/ui/App';
 import { ServicesProvider } from './adapters/in/ui/ServicesContext';
-import { createServices } from './bootstrap/container';
+import { createServices, openSheetFileStores } from './bootstrap/container';
 import { useGoogleAccount } from './bootstrap/useGoogleAccount';
 import './styles.css';
 
@@ -19,13 +19,15 @@ const DEMO_KEY = 'expenspot:demo';
 const demoParam = new URLSearchParams(location.search).get('demo');
 if (demoParam === '0' || demoParam === '1') sessionStorage.setItem(DEMO_KEY, demoParam);
 
+const sheetFile = __LOCAL_SHEET__ ? await openSheetFileStores() : undefined;
+
 const Root = () => {
-  const demo = sessionStorage.getItem(DEMO_KEY) !== '0';
+  const demo = !sheetFile && sessionStorage.getItem(DEMO_KEY) !== '0';
   const account = useGoogleAccount();
   // Signed-in users always see their own data, never the demo.
   const showDemo = demo && !account.google;
   const services = useMemo(
-    () => createServices({ demo: showDemo, google: account.google }),
+    () => createServices({ demo: showDemo, google: account.google, sheetFile }),
     [showDemo, account.google],
   );
   return (
