@@ -1,7 +1,7 @@
 import { ALL_SPENDING_ID, type CategoryAlert } from '../domain/categoryAlerts';
 import type { Expense } from '../domain/expense';
 import { money } from '../domain/money';
-import type { ReceiptLineRecord } from '../domain/receipt';
+import { receiptDescription, type ReceiptLineRecord } from '../domain/receipt';
 
 /** Deterministic pseudo-random numbers so the demo looks the same on every load. */
 const rng = (seed: number) => () => {
@@ -69,7 +69,7 @@ export const demoData = (today: Date) => {
       const store = pick(STORES);
       const count = 6 + Math.floor(rand() * 10);
       const ticketLines: ReceiptLineRecord[] = [];
-      const e = add(day(d), `Receipt ${store}`, 0, 'groceries', store);
+      const e = add(day(d), receiptDescription(store), 0, 'groceries', store);
       for (let i = 0; i < count; i++) {
         const [name, cat, base] = pick(PRODUCTS);
         const qty = rand() > 0.8 ? 2 : 1;

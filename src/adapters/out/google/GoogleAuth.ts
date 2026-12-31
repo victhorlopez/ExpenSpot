@@ -1,6 +1,7 @@
 // Browser-only Google sign-in with Google Identity Services (token model).
 // No backend: the access token lives in sessionStorage and expires after ~1h,
 // after which the user is asked to sign in again (one click, account remembered).
+import { AppError } from '../../../domain/appError';
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 // drive.file: the app only sees files it created itself, never the rest of the user's Drive.
@@ -58,7 +59,7 @@ const loadGis = (): Promise<void> =>
     s.onload = () => resolve();
     s.onerror = () => {
       gisLoading = undefined;
-      reject(new Error('Could not load Google sign-in. Check your connection or ad blocker.'));
+      reject(new AppError('googleSignInLoad'));
     };
     document.head.appendChild(s);
   }));
@@ -99,7 +100,7 @@ export class GoogleAuth {
         scope: [SCOPES, ...this.extraScopes].join(' '),
         callback: (r) => (r.error ? reject(new Error(r.error_description ?? r.error)) : resolve(r)),
         error_callback: (e) =>
-          reject(new Error(e.type === 'popup_closed' ? 'Sign-in was cancelled.' : (e.message ?? e.type))),
+          reject(e.type === 'popup_closed' ? new AppError('googleSignInCancelled') : new Error(e.message ?? e.type)),
       });
       const hint = this.lastEmail();
       client.requestAccessToken(hint ? { login_hint: hint, prompt: '' } : { prompt: 'consent' });
@@ -127,7 +128,7 @@ const fetchUser = async (accessToken: string): Promise<GoogleUser> => {
   const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (!res.ok) throw new Error(`Could not read your Google profile (${res.status}).`);
+  if (!res.ok) throw new AppError('googleProfile', { status: res.status });
   const u = (await res.json()) as { email: string; name?: string; picture?: string };
   return { email: u.email, name: u.name ?? u.email, picture: u.picture };
 };

@@ -1,0 +1,92 @@
+/**
+ * Every problem a user can run into, with its English text. The UI translates
+ * errors by code (see adapters/in/ui/i18n); `{name}` marks a value to fill in.
+ * Errors that only a programming mistake can cause stay plain Errors.
+ */
+export const ERROR_TEXT = {
+  /** Text that came from somewhere else and has no translation. */
+  external: '{reason}',
+
+  categoryNameRequired: 'Category name is required',
+  categoryNameTaken: 'A category named "{name}" already exists',
+  categoryFixed: 'Uncategorized cannot be changed',
+  categoryBuiltInType: 'The type of a built-in category cannot be changed',
+  categoryBuiltInDelete: 'Built-in categories cannot be deleted',
+  categorySameTarget: 'Choose another category to move the transactions to',
+  categoryUnknown: 'Unknown category: {id}',
+  productCategoryUnknown: 'Unknown product category: {id}',
+  budgetSpendOnly: 'Only spending categories can have a budget',
+  budgetDeleteFirst: 'Only spending categories can have a budget. Delete its budget first.',
+  budgetCategory: 'Choose a category',
+  budgetLimit: 'The limit must be more than zero',
+  budgetWarnAt: 'Warn threshold must be between 1% and 100%',
+  rulePattern: 'The rule needs some text to match',
+  ruleRegex: 'Invalid regular expression: {reason}',
+
+  amountZero: 'The amount cannot be zero',
+  bankDateAmount: "The date and amount of a bank transaction are the bank's and cannot be changed",
+  expenseNotFound: 'Expense not found: {id}',
+  dateInvalid: 'Invalid date: {date}',
+  descriptionRequired: 'Description is required',
+
+  scanQueueFull: '{max} photos are already waiting. Read or delete some before saving another.',
+  bookingUnavailable: 'That bank booking is not available to link any more.',
+  ticketLinked: 'This ticket is already linked to a bank booking.',
+  ticketNotLinked: 'This ticket is not linked to a bank booking.',
+  bookingWithoutLines: 'This booking has no ticket lines.',
+  receiptLineNotFound: 'Receipt line not found: {id}',
+  photoPrepare: 'Could not prepare the photo',
+
+  scanSignIn: 'Sign in with Google to read tickets.',
+  scanNotSetUp: 'Ticket reading is not set up in this build.',
+  offline: 'You are offline.',
+  geminiSilent: 'Gemini did not answer.',
+  geminiUnreachable: 'Could not reach Gemini.',
+  geminiQuota: 'The free Gemini quota is used up for now.',
+  geminiRefused: 'Gemini refused the request: {reason}',
+  geminiNoAnswer: 'Gemini returned no answer for this photo.',
+  geminiRelayDenied:
+    'Google refused to run the ticket reader. It only works for the Google account that set up the ExpenSpot relay; if that is you, sign out and in again to grant the permission.',
+  geminiRelayFailed: 'Gemini relay failed: {reason}',
+  geminiRelayEmpty: 'Gemini relay returned nothing.',
+
+  pullRunning: 'A pull is already running.',
+  tanCancelled: 'TAN cancelled.',
+  comdirectNoSession: 'comdirect returned no session.',
+  comdirectNoTan: 'comdirect did not start a TAN challenge.',
+  comdirectNoAccount: 'No Girokonto found on this comdirect login.',
+  comdirectLoginRejected:
+    "comdirect rejected the login ({status} {reason}). Check Zugangsnummer and PIN, and client_id / client_secret (typed, or COMDIRECT_CLIENT_ID / COMDIRECT_CLIENT_SECRET in the relay's Script Properties).",
+  comdirectLoginFailed: 'comdirect login failed ({status}): {reason}',
+  comdirectRateLimit: 'comdirect is rate-limiting requests. Try again in a few minutes.',
+  comdirectRequestFailed: 'comdirect request failed ({status} on {path}): {reason}',
+  comdirectRelayDenied:
+    'Google refused to run the comdirect relay. Sign out and in again to grant the new permission, and check the script is deployed as an API executable in the same Cloud project.',
+  comdirectRelayFailed: 'comdirect relay failed: {reason}',
+  comdirectRelayEmpty: 'comdirect relay returned nothing.',
+
+  sessionExpired: 'Your Google session expired. Sign in again to keep saving.',
+  googleSignInLoad: 'Could not load Google sign-in. Check your connection or ad blocker.',
+  googleSignInCancelled: 'Sign-in was cancelled.',
+  googleProfile: 'Could not read your Google profile ({status}).',
+  googleApi: 'Google API error {status}: {reason}',
+  appsScriptApi: 'Apps Script API error {status}: {reason}',
+};
+
+export type ErrorCode = keyof typeof ERROR_TEXT;
+export type ErrorParams = Readonly<Record<string, string | number>>;
+
+/** Puts the values into a text's `{name}` marks. */
+export const fillIn = (text: string, params: ErrorParams): string =>
+  text.replace(/\{(\w+)\}/g, (mark, name: string) => String(params[name] ?? mark));
+
+/** An error the user may see. Its message is in English, for logs and tests. */
+export class AppError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    readonly params: ErrorParams = {},
+  ) {
+    super(fillIn(ERROR_TEXT[code], params));
+    this.name = 'AppError';
+  }
+}

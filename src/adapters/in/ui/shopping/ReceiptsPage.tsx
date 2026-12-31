@@ -8,16 +8,17 @@ import type { ReceiptLineRecord } from '../../../../domain/receipt';
 import { isBankExpense } from '../../../../domain/receiptMatch';
 import type { LinkCandidate } from '../../../../application/ports/in';
 import { categoryIcon } from '../common/categoryIcons';
-import { categoryColor, categoryName } from '../common/colors';
-import { dayLabel, eur, monthLabel } from '../common/format';
+import { categoryColor } from '../common/colors';
 import { PeriodPicker } from '../common/PeriodPicker';
 import { useAsync } from '../common/useAsync';
 import { usePeriod } from '../common/usePeriod';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 
 /** Scanned tickets in the period; open one to fix the category of its lines. */
 export const ReceiptsPage = () => {
   const { receipts, scanning } = useServices();
+  const { t, eur, dayLabel, monthLabel, errorText, categoryName, categoryOptions, storedText } = useI18n();
   const [p, setP] = usePeriod();
   const [params] = useSearchParams();
   const category = params.get('category') ?? '';
@@ -38,7 +39,7 @@ export const ReceiptsPage = () => {
       await fn();
       reload();
     } catch (e) {
-      setActionError((e as Error).message);
+      setActionError(errorText(e));
     }
   };
 
@@ -51,39 +52,39 @@ export const ReceiptsPage = () => {
     }
     return [...byExpense.entries()]
       .map(([expenseId, lines]) => ({ expenseId, lines, date: lines[0].date, merchant: lines[0].merchant }))
-      .filter((t) => !category || t.lines.some((l) => l.productCategoryId === category))
+      .filter((ticket) => !category || ticket.lines.some((l) => l.productCategoryId === category))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [data, p, category]);
   /** Newest month first, like the tickets themselves. */
   const months = useMemo(() => {
     const byMonth = new Map<string, typeof tickets>();
-    for (const t of tickets) byMonth.set(t.date.slice(0, 7), [...(byMonth.get(t.date.slice(0, 7)) ?? []), t]);
+    for (const x of tickets) byMonth.set(x.date.slice(0, 7), [...(byMonth.get(x.date.slice(0, 7)) ?? []), x]);
     return [...byMonth.entries()];
   }, [tickets]);
 
   return (
     <div className="page">
       <div className="page-head">
-        <PageTitle>Receipts</PageTitle>
+        <PageTitle>{t.nav.receipts}</PageTitle>
         <div className="row">
           <PeriodPicker value={p} onChange={setP} />
           <Button asChild>
-            <Link to="/shopping/scan"><Icon name="add" /> {scanning === 'ready' ? 'Scan a ticket' : 'Add a ticket'}</Link>
+            <Link to="/shopping/scan"><Icon name="add" /> {scanning === 'ready' ? t.receipts.scan : t.receipts.addTicket}</Link>
           </Button>
         </div>
       </div>
       {category && data && (
         <div className="row">
           <Chip>
-            Showing tickets with {categoryName(data.categories, category)} · <Link to={`?from=${p.from}&to=${p.to}`}>clear</Link>
+            {t.receipts.showingWith(categoryName(data.categories, category))} · <Link to={`?from=${p.from}&to=${p.to}`}>{t.receipts.clear}</Link>
           </Chip>
         </div>
       )}
       <PendingScans />
-      {state.status === 'error' && <Banner tone="error">{state.error.message}</Banner>}
+      {state.status === 'error' && <Banner tone="error">{errorText(state.error)}</Banner>}
       {actionError && <Banner tone="error">{actionError}</Banner>}
-      {!data && <Card><Text muted>Loading…</Text></Card>}
-      {data && tickets.length === 0 && <Card><Text muted>No tickets in this period.</Text></Card>}
+      {!data && <Card><Text muted>{t.common.loading}</Text></Card>}
+      {data && tickets.length === 0 && <Card><Text muted>{t.receipts.none}</Text></Card>}
       {data &&
         months.map(([month, list]) => (
           <Card
@@ -91,45 +92,45 @@ export const ReceiptsPage = () => {
             title={monthLabel(month, 'long')}
             actions={
               <Text muted small>
-                {list.length} ticket{list.length === 1 ? '' : 's'} · {eur(list.reduce((s, t) => s + sum(t.lines), 0))}
+                {t.receipts.tickets(list.length)} · {eur(list.reduce((s, x) => s + sum(x.lines), 0))}
               </Text>
             }
           >
             <DisclosureList
               open={open}
               onToggle={setOpen}
-              items={list.map((t) => {
-                const expense = data.expenses.get(t.expenseId);
+              items={list.map((ticket) => {
+                const expense = data.expenses.get(ticket.expenseId);
                 const linked = !!expense && isBankExpense(expense);
-                const main = mainCategory(t.lines);
+                const main = mainCategory(ticket.lines);
                 return {
-                  key: t.expenseId,
+                  key: ticket.expenseId,
                   icon: categoryIcon(main),
                   color: categoryColor(data.categories, main),
-                  title: t.merchant,
+                  title: storedText(ticket.merchant),
                   meta: (
                     <>
-                      <span>{dayLabel(t.date)}</span>
-                      <span>{t.lines.length} item{t.lines.length === 1 ? '' : 's'}</span>
-                      {linked && <Tag tone="ok">Linked to bank</Tag>}
+                      <span>{dayLabel(ticket.date)}</span>
+                      <span>{t.common.items(ticket.lines.length)}</span>
+                      {linked && <Tag tone="ok">{t.receipts.linked}</Tag>}
                     </>
                   ),
-                  value: eur(sum(t.lines)),
+                  value: eur(sum(ticket.lines)),
                   details: (
                     <>
                       <div className="receipt-lines">
                         <Table>
                           <TBody>
-                            {t.lines.map((l) => (
+                            {ticket.lines.map((l) => (
                               <Tr key={l.id} tone={category && l.productCategoryId === category ? 'highlight' : undefined}>
                                 <Td><div className="desc-cell">{l.quantity ? `${l.quantity}× ` : ''}{l.description}</div></Td>
                                 <Td>
                                   <Swatch color={categoryColor(data.categories, l.productCategoryId)}>
                                     <Select
                                       size="sm"
-                                      aria-label={`Category of ${l.description}`}
+                                      aria-label={t.common.categoryOf(l.description)}
                                       value={l.productCategoryId}
-                                      options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
+                                      options={categoryOptions(data.categories)}
                                       onChange={async (v) => {
                                         await receipts.recategorizeLine(l.id, v);
                                         reload();
@@ -145,18 +146,18 @@ export const ReceiptsPage = () => {
                       </div>
                       <LinkStatus
                         expense={expense}
-                        onUnlink={() => act(() => receipts.unlink(t.expenseId))}
-                        search={(m) => receipts.linkCandidates(t.expenseId, m)}
-                        onLink={(bookingId) => act(() => receipts.link(t.expenseId, bookingId))}
+                        onUnlink={() => act(() => receipts.unlink(ticket.expenseId))}
+                        search={(m) => receipts.linkCandidates(ticket.expenseId, m)}
+                        onLink={(bookingId) => act(() => receipts.link(ticket.expenseId, bookingId))}
                       />
                       <TicketActions
-                        key={t.date}
-                        date={t.date}
+                        key={ticket.date}
+                        date={ticket.date}
                         linked={linked}
-                        onDate={(d) => act(() => receipts.setTicketDate(t.expenseId, d))}
+                        onDate={(d) => act(() => receipts.setTicketDate(ticket.expenseId, d))}
                         onDelete={() => {
-                          if (confirm(`Delete this ${t.merchant} ticket from ${t.date} and its ${t.lines.length} lines?`))
-                            void act(() => receipts.deleteTicket(t.expenseId));
+                          if (confirm(t.receipts.confirmDelete(storedText(ticket.merchant), ticket.date, ticket.lines.length)))
+                            void act(() => receipts.deleteTicket(ticket.expenseId));
                         }}
                       />
                     </>
@@ -182,12 +183,13 @@ const mainCategory = (lines: readonly ReceiptLineRecord[]) => {
 /** Photos kept on this device because they could not be read yet. */
 const PendingScans = () => {
   const { receipts } = useServices();
+  const { t, errorText, dateTimeLabel } = useI18n();
   const [scans, setScans] = useState<PendingScan[]>([]);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [error, setError] = useState<string | null>(null);
 
   const reload = () =>
-    receipts.pendingScans().then(setScans, (e: Error) => setError(e.message));
+    receipts.pendingScans().then(setScans, (e: unknown) => setError(errorText(e)));
   useEffect(() => void reload(), [receipts]);
   useEffect(() => {
     const up = () => setOnline(true);
@@ -207,33 +209,33 @@ const PendingScans = () => {
     await reload();
   };
   const removeAll = async () => {
-    if (!confirm(`Delete all ${scans.length} waiting photos from this device?`)) return;
+    if (!confirm(t.receipts.confirmDeletePhotos(scans.length))) return;
     await receipts.clearPendingScans();
     await reload();
   };
 
   return (
-    <Card title={`${scans.length} ticket${scans.length === 1 ? '' : 's'} waiting to be read`}>
+    <Card title={t.receipts.waiting(scans.length)}>
       {error && <Banner tone="error">{error}</Banner>}
       <Text as="p" muted small>
-        Kept on this device only, deleted after {PENDING_SCAN_MAX_AGE_DAYS} days.{' '}
-        {online ? 'You are online: open one to read it now.' : 'You are offline: read them once you are back online.'}
+        {t.receipts.keptOnDevice(PENDING_SCAN_MAX_AGE_DAYS)}{' '}
+        {online ? t.receipts.online : t.receipts.offline}
       </Text>
       <Table>
         <TBody>
           {scans.map((s) => (
             <Tr key={s.id}>
               <Td>
-                {new Date(s.createdAt).toLocaleString()}
+                {dateTimeLabel(s.createdAt)}
                 {s.reason && <Text as="div" muted small>{s.reason}</Text>}
               </Td>
               <Td numeric muted>{Math.round(s.sizeBytes / 1024)} KB</Td>
               <Td numeric>
                 <span className="row">
                   <Button asChild size="sm" variant="outlined">
-                    <Link to={`/shopping/scan?pending=${encodeURIComponent(s.id)}`}>Read</Link>
+                    <Link to={`/shopping/scan?pending=${encodeURIComponent(s.id)}`}>{t.receipts.read}</Link>
                   </Button>
-                  <Button size="sm" variant="text" onClick={() => void remove(s.id)}>Delete</Button>
+                  <Button size="sm" variant="text" onClick={() => void remove(s.id)}>{t.common.delete}</Button>
                 </span>
               </Td>
             </Tr>
@@ -241,7 +243,7 @@ const PendingScans = () => {
         </TBody>
       </Table>
       <div className="row">
-        <Button variant="text" size="sm" onClick={() => void removeAll()}>Delete all</Button>
+        <Button variant="text" size="sm" onClick={() => void removeAll()}>{t.receipts.deleteAll}</Button>
       </div>
     </Card>
   );
@@ -262,6 +264,7 @@ const LinkStatus = ({
   search: (month: string) => Promise<LinkCandidate[]>;
   onLink: (bookingId: string) => void;
 }) => {
+  const { t, eur, errorText, storedText } = useI18n();
   /** Month searched by "Link…": starts on the current month, can be moved to any other. */
   const [month, setMonth] = useState<string | null>(null);
   const [found, setFound] = useState<LinkCandidate[] | null>(null);
@@ -274,7 +277,7 @@ const LinkStatus = ({
     setFound(null);
     search(month).then(
       (r) => !cancelled && setFound(r),
-      (e: Error) => !cancelled && setError(e.message),
+      (e: unknown) => !cancelled && setError(errorText(e)),
     );
     return () => {
       cancelled = true;
@@ -286,36 +289,36 @@ const LinkStatus = ({
     return (
       <div className="row">
         <Text muted small lines={2} title={expense.description}>
-          Linked to bank booking: {expense.date} · {expense.description}
+          {t.receipts.linkedTo(`${expense.date} · ${storedText(expense.description)}`)}
         </Text>
-        <Button size="sm" variant="text" onClick={onUnlink}>Unlink</Button>
+        <Button size="sm" variant="text" onClick={onUnlink}>{t.receipts.unlink}</Button>
       </div>
     );
   return (
     <>
       <div className="row">
-        <Text muted small>Not linked to a bank booking yet; it is matched on the next bank pull.</Text>
+        <Text muted small>{t.receipts.notLinked}</Text>
         {!month && (
-          <Button size="sm" variant="text" onClick={() => setMonth(new Date().toISOString().slice(0, 7))}>Link…</Button>
+          <Button size="sm" variant="text" onClick={() => setMonth(new Date().toISOString().slice(0, 7))}>{t.receipts.findLink}</Button>
         )}
       </div>
       {month && (
         <div>
           <div className="row">
-            <TextField label="Bank bookings in" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-            <Button size="sm" variant="text" onClick={() => (setMonth(null), setFound(null))}>Cancel</Button>
+            <TextField label={t.receipts.bookingsIn} type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+            <Button size="sm" variant="text" onClick={() => (setMonth(null), setFound(null))}>{t.common.cancel}</Button>
           </div>
           {error && <Banner tone="error">{error}</Banner>}
-          {!found && !error && <Text muted small>Searching…</Text>}
+          {!found && !error && <Text muted small>{t.receipts.searching}</Text>}
           {found && found.length === 0 && (
             <Text muted small>
-              No unlinked card payments in this month. Try another month, or pull from the bank if it isn't imported yet.
+              {t.receipts.noPayments}
             </Text>
           )}
           {found && found.length > 0 && (
             <>
               <Text as="p" muted small>
-                Ticket total {eur(expense.amount.cents)}. Same amount first, then the closest.
+                {t.receipts.ticketTotal(eur(expense.amount.cents))}
               </Text>
               <div className="table-scroll">
                 <Table>
@@ -326,11 +329,13 @@ const LinkStatus = ({
                           <strong className="num">{eur(b.amount.cents)}</strong> · {b.date}
                           <Text as="div" small lines={2} title={b.description}>{b.description}</Text>
                           <Text as="div" muted small>
-                            {sameAmount ? 'Same amount as the ticket' : `${eur(Math.abs(differenceCents))} ${differenceCents < 0 ? 'more' : 'less'} than the ticket`}
+                            {sameAmount
+                              ? t.receipts.sameAmount
+                              : (differenceCents < 0 ? t.receipts.moreThanTicket : t.receipts.lessThanTicket)(eur(Math.abs(differenceCents)))}
                           </Text>
                         </Td>
                         <Td numeric>
-                          <Button size="sm" variant={sameAmount ? 'filled' : 'outlined'} onClick={() => onLink(b.id)}>Link</Button>
+                          <Button size="sm" variant={sameAmount ? 'filled' : 'outlined'} onClick={() => onLink(b.id)}>{t.receipts.link}</Button>
                         </Td>
                       </Tr>
                     ))}
@@ -339,7 +344,7 @@ const LinkStatus = ({
               </div>
               {!showAll && found.length > CLOSEST && (
                 <Button size="sm" variant="text" onClick={() => setShowAll(true)}>
-                  Show all {found.length} payments this month
+                  {t.receipts.showAllPayments(found.length)}
                 </Button>
               )}
             </>
@@ -362,21 +367,22 @@ const TicketActions = ({
   onDate: (date: string) => void;
   onDelete: () => void;
 }) => {
+  const { t } = useI18n();
   const [value, setValue] = useState(date);
   const [editing, setEditing] = useState(false);
   if (editing)
     return (
       <div className="row bottom">
-        <TextField label="Date of purchase" type="date" value={value} onChange={(e) => setValue(e.target.value)} />
-        <Button disabled={!value || value === date} onClick={() => onDate(value)}>Save date</Button>
-        <Button variant="text" onClick={() => (setEditing(false), setValue(date))}>Cancel</Button>
+        <TextField label={t.receipts.purchaseDate} type="date" value={value} onChange={(e) => setValue(e.target.value)} />
+        <Button disabled={!value || value === date} onClick={() => onDate(value)}>{t.receipts.saveDate}</Button>
+        <Button variant="text" onClick={() => (setEditing(false), setValue(date))}>{t.common.cancel}</Button>
       </div>
     );
   return (
     <div className="row">
-      <Button size="sm" variant="outlined" onClick={() => setEditing(true)}><Icon name="edit" /> Change date</Button>
+      <Button size="sm" variant="outlined" onClick={() => setEditing(true)}><Icon name="edit" /> {t.receipts.changeDate}</Button>
       <Button size="sm" variant="outlined" onClick={onDelete}>
-        <Icon name="delete" /> {linked ? 'Delete ticket (keeps the bank booking)' : 'Delete ticket'}
+        <Icon name="delete" /> {linked ? t.receipts.deleteLinkedTicket : t.receipts.deleteTicket}
       </Button>
     </div>
   );

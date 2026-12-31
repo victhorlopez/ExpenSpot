@@ -1,6 +1,7 @@
 // Driven ports: interfaces the application needs; adapters implement them.
 // Every persisted thing goes through a RecordStore so the backend (localStorage
 // today, Google Sheets later) can be swapped in bootstrap/container.ts alone.
+import { AppError, type ErrorCode, type ErrorParams } from '../../domain/appError';
 import type { BankSyncState } from '../../domain/bankSync';
 import type { Category } from '../../domain/category';
 import type { CategoryAlert } from '../../domain/categoryAlerts';
@@ -52,9 +53,9 @@ export interface ReceiptParser {
  * Thrown by a ReceiptParser when the failure is temporary (offline, service busy,
  * quota used up), so the photo is worth keeping and retrying later.
  */
-export class ReceiptParserUnavailableError extends Error {
-  constructor(message: string) {
-    super(message);
+export class ReceiptParserUnavailableError extends AppError {
+  constructor(code: ErrorCode, params?: ErrorParams) {
+    super(code, params);
     this.name = 'ReceiptParserUnavailableError';
   }
 }
@@ -115,13 +116,20 @@ export type TanChallenge =
 /** Resolves with the TAN typed by the user (or undefined for push approval); rejects if cancelled. */
 export type TanHandler = (challenge: TanChallenge) => Promise<string | undefined>;
 
+/** How far a pull has got. */
+export type PullProgress =
+  | { step: 'login' }
+  | { step: 'tan' }
+  | { step: 'account' }
+  | { step: 'fetching'; count: number };
+
 export interface ApiPullInput {
   kind: 'api';
   credentials: BankCredentials;
   tan: TanHandler;
   /** Fetch bookings on or after this date (YYYY-MM-DD); older ones are dropped. */
   earliest: string;
-  onProgress?: (message: string) => void;
+  onProgress?: (progress: PullProgress) => void;
 }
 
 export type BankImportInput = { kind: 'file'; file: File } | ApiPullInput;

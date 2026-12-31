@@ -1,3 +1,4 @@
+import { AppError } from '../../domain/appError';
 import {
   editCategory,
   isBuiltIn,
@@ -35,7 +36,7 @@ export class CategoryService implements CategoryUseCases {
     const all = await this.d.categories.list();
     const updated = editCategory(this.find(all, id), input, all);
     if (kindOf(updated) !== 'spend' && (await this.d.alerts.list()).some((a) => a.categoryId === id))
-      throw new Error('Only spending categories can have a budget. Delete its budget first.');
+      throw new AppError('budgetDeleteFirst');
     await this.d.categories.save(updated);
     return updated;
   }
@@ -58,8 +59,8 @@ export class CategoryService implements CategoryUseCases {
   }
 
   async remove(id: string, moveTo = UNCATEGORIZED_ID): Promise<void> {
-    if (isBuiltIn(id)) throw new Error('Built-in categories cannot be deleted');
-    if (id === moveTo) throw new Error('Choose another category to move the transactions to');
+    if (isBuiltIn(id)) throw new AppError('categoryBuiltInDelete');
+    if (id === moveTo) throw new AppError('categorySameTarget');
     const all = await this.d.categories.list();
     this.find(all, id);
     this.find(all, moveTo);
@@ -85,7 +86,7 @@ export class CategoryService implements CategoryUseCases {
 
   private find(all: readonly Category[], id: string): Category {
     const found = all.find((c) => c.id === id);
-    if (!found) throw new Error(`Unknown category: ${id}`);
+    if (!found) throw new AppError('categoryUnknown', { id });
     return found;
   }
 }

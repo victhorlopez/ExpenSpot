@@ -1,5 +1,6 @@
 // Thin fetch wrapper over the Drive and Sheets REST APIs. Finds or creates the
 // user's ExpenSpot spreadsheet in their own Drive; that file is the app's database.
+import { AppError } from '../../../domain/appError';
 import type { Cell } from './rows';
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -7,9 +8,9 @@ const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const APP_PROP = { key: 'expenspot', value: 'v1' };
 const FILE_KEY = 'expenspot:google:spreadsheet';
 
-export class SessionExpiredError extends Error {
+export class SessionExpiredError extends AppError {
   constructor() {
-    super('Your Google session expired. Sign in again to keep saving.');
+    super('sessionExpired');
   }
 }
 
@@ -132,12 +133,12 @@ const create = async (token: string, tabs: readonly string[]): Promise<string> =
 
 const quote = (tab: string) => `'${tab.replace(/'/g, "''")}'`;
 
-class HttpError extends Error {
+class HttpError extends AppError {
   constructor(
     readonly status: number,
-    message: string,
+    reason: string,
   ) {
-    super(message);
+    super('googleApi', { status, reason });
   }
 }
 
@@ -149,7 +150,7 @@ const api = async <T = unknown>(token: string, url: string, init: RequestInit = 
   if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-    throw new HttpError(res.status, `Google API error ${res.status}: ${body?.error?.message ?? res.statusText}`);
+    throw new HttpError(res.status, body?.error?.message ?? res.statusText);
   }
   return (await res.json()) as T;
 };

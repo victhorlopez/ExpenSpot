@@ -12,6 +12,7 @@ export const AppShell = ({
   brand,
   nav,
   footer,
+  menuLabels,
   children,
 }: {
   brand: ReactNode;
@@ -19,6 +20,8 @@ export const AppShell = ({
   nav: ReactNode;
   /** Account and other app-wide actions. */
   footer: ReactNode;
+  /** For the button that opens and closes the menu on small screens. */
+  menuLabels: { open: string; close: string };
   children: ReactNode;
 }) => {
   const [open, setOpen] = useState(false);
@@ -30,7 +33,7 @@ export const AppShell = ({
         <div className="text-xl lg:hidden">
           <IconButton
             icon={open ? 'close' : 'menu'}
-            label={open ? 'Close menu' : 'Open menu'}
+            label={open ? menuLabels.close : menuLabels.open}
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
           />

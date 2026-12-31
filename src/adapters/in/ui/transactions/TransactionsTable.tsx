@@ -5,8 +5,8 @@ import type { Category } from '../../../../domain/category';
 import type { Expense } from '../../../../domain/expense';
 import type { ReceiptLineRecord } from '../../../../domain/receipt';
 import { categoryIcon } from '../common/categoryIcons';
-import { categoryColor, categoryName } from '../common/colors';
-import { eur } from '../common/format';
+import { categoryColor } from '../common/colors';
+import { useI18n } from '../i18n/I18nContext';
 
 export type SortKey = 'date' | 'amount';
 export interface Sort {
@@ -42,6 +42,7 @@ type Props = {
 export const TransactionsTable = ({
   expenses, lines, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, onEdit, footer, totalCents,
 }: Props) => {
+  const { t, eur } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
 
   const linesOf = useMemo(() => {
@@ -90,10 +91,10 @@ export const TransactionsTable = ({
       <Table>
         <THead>
           <Tr>
-            <Th><LinkButton onClick={() => onSort('date')}>Date{arrow('date')}</LinkButton></Th>
-            <Th>Description</Th>
-            <Th>Category</Th>
-            <Th numeric><LinkButton onClick={() => onSort('amount')}>Amount{arrow('amount')}</LinkButton></Th>
+            <Th><LinkButton onClick={() => onSort('date')}>{t.common.date}{arrow('date')}</LinkButton></Th>
+            <Th>{t.common.description}</Th>
+            <Th>{t.common.category}</Th>
+            <Th numeric><LinkButton onClick={() => onSort('amount')}>{t.common.amount}{arrow('amount')}</LinkButton></Th>
           </Tr>
         </THead>
         <TBody>
@@ -146,45 +147,52 @@ const ExpenseRow = memo(({
   onClassify: Props['onClassify'];
   onCreateRule: Props['onCreateRule'];
   onEdit: Props['onEdit'];
-}) => (
-  <Tr index={index} rowRef={rowRef}>
-    <Td muted>{e.date}</Td>
-    <Td>
-      <div className="tx-desc">
-        <IconBadge icon={categoryIcon(e.categoryId)} color={categoryColor(categories, e.categoryId)} />
-        <ExpandableText
-          lead={showsMerchant(e) ? e.merchant : undefined}
-          text={e.description}
-          note={itemCount > 0 ? `${itemCount} items` : undefined}
-          open={open}
-          onToggle={() => onToggle(open ? null : e.id)}
-        />
-      </div>
-    </Td>
-    <Td>
-      <div className="row">
-        <Select
-          size="sm"
-          aria-label={`Category of ${e.description}`}
-          value={e.categoryId}
-          options={categoryOptions}
-          onChange={(v) => onClassify(e.id, v)}
-        />
-        <IconButton icon="wand" label="Create a rule from this transaction" onClick={() => onCreateRule(e)} />
-        <IconButton icon="edit" label="Edit or delete this transaction" onClick={() => onEdit(e)} />
-      </div>
-    </Td>
-    <Td numeric tone={e.amount.cents < 0 ? 'out' : 'in'}>{eur(e.amount.cents)}</Td>
-  </Tr>
-));
+}) => {
+  const { t, eur, storedText } = useI18n();
+  const description = storedText(e.description);
+  return (
+    <Tr index={index} rowRef={rowRef}>
+      <Td muted>{e.date}</Td>
+      <Td>
+        <div className="tx-desc">
+          <IconBadge icon={categoryIcon(e.categoryId)} color={categoryColor(categories, e.categoryId)} />
+          <ExpandableText
+            lead={showsMerchant(e) ? storedText(e.merchant!) : undefined}
+            text={description}
+            note={itemCount > 0 ? t.common.items(itemCount) : undefined}
+            open={open}
+            onToggle={() => onToggle(open ? null : e.id)}
+          />
+        </div>
+      </Td>
+      <Td>
+        <div className="row">
+          <Select
+            size="sm"
+            aria-label={t.common.categoryOf(description)}
+            value={e.categoryId}
+            options={categoryOptions}
+            onChange={(v) => onClassify(e.id, v)}
+          />
+          <IconButton icon="wand" label={t.transactions.createRule} onClick={() => onCreateRule(e)} />
+          <IconButton icon="edit" label={t.transactions.editOrDelete} onClick={() => onEdit(e)} />
+        </div>
+      </Td>
+      <Td numeric tone={e.amount.cents < 0 ? 'out' : 'in'}>{eur(e.amount.cents)}</Td>
+    </Tr>
+  );
+});
 
 const LineRow = memo(({
   line: l, productCategories, index, rowRef,
-}: Measured & { line: ReceiptLineRecord; productCategories: readonly Category[] }) => (
-  <Tr tone="sub" index={index} rowRef={rowRef}>
-    <Td />
-    <Td><div className="desc-cell">{l.quantity ? `${l.quantity}× ` : ''}{l.description}</div></Td>
-    <Td muted>{categoryName(productCategories, l.productCategoryId)}</Td>
-    <Td numeric muted>{eur(l.amountCents)}</Td>
-  </Tr>
-));
+}: Measured & { line: ReceiptLineRecord; productCategories: readonly Category[] }) => {
+  const { eur, categoryName } = useI18n();
+  return (
+    <Tr tone="sub" index={index} rowRef={rowRef}>
+      <Td />
+      <Td><div className="desc-cell">{l.quantity ? `${l.quantity}× ` : ''}{l.description}</div></Td>
+      <Td muted>{categoryName(productCategories, l.productCategoryId)}</Td>
+      <Td numeric muted>{eur(l.amountCents)}</Td>
+    </Tr>
+  );
+});

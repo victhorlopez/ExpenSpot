@@ -4,12 +4,24 @@ import { Button, IconButton, type Option } from './components';
 import { Icon } from './Icon';
 import { cn } from './lib/utils';
 
-const monthName = (key: string, month: 'short' | 'long') =>
-  new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+const monthName = (key: string, month: 'short' | 'long', locale: string) =>
+  new Date(`${key}-01T00:00:00Z`).toLocaleDateString(locale, {
     month,
     timeZone: 'UTC',
     ...(month === 'long' && { year: 'numeric' }),
   });
+
+export interface MonthRangePickerTexts {
+  /** Name of the button, including the current choice. */
+  button: string;
+  chooseMonths: string;
+  previousYear: string;
+  nextYear: string;
+  pickMonth: string;
+  pickAnother: string;
+  reset: string;
+  quickSelect: string;
+}
 
 /**
  * A button opening a calendar of months (keys are YYYY-MM). The first pick
@@ -22,6 +34,8 @@ export const MonthRangePicker = ({
   max,
   label,
   presets,
+  locale,
+  texts,
   onChange,
   onPreset,
   onReset,
@@ -34,6 +48,9 @@ export const MonthRangePicker = ({
   label: string;
   /** Shortcuts listed under the months. */
   presets: readonly Option[];
+  /** For the names of the months. */
+  locale: string;
+  texts: MonthRangePickerTexts;
   onChange: (from: string, to: string) => void;
   onPreset: (value: string) => void;
   onReset: () => void;
@@ -61,7 +78,7 @@ export const MonthRangePicker = ({
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
-        aria-label={`Period: ${label}`}
+        aria-label={texts.button}
         className="inline-flex h-10 min-w-44 cursor-pointer items-center justify-between gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {label}
@@ -71,13 +88,13 @@ export const MonthRangePicker = ({
         <Popover.Content
           sideOffset={4}
           collisionPadding={12}
-          aria-label="Choose months"
+          aria-label={texts.chooseMonths}
           className="z-50 grid w-72 gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-raised outline-none"
         >
           <div className="flex items-center justify-between">
-            <IconButton icon="chevron-left" label="Previous year" onClick={() => setYear(year - 1)} />
+            <IconButton icon="chevron-left" label={texts.previousYear} onClick={() => setYear(year - 1)} />
             <span className="text-sm font-semibold">{year}</span>
-            <IconButton icon="chevron-right" label="Next year" disabled={year >= Number(max.slice(0, 4))} onClick={() => setYear(year + 1)} />
+            <IconButton icon="chevron-right" label={texts.nextYear} disabled={year >= Number(max.slice(0, 4))} onClick={() => setYear(year + 1)} />
           </div>
           <div className="grid grid-cols-3 gap-1">
             {Array.from({ length: 12 }, (_, i) => {
@@ -89,7 +106,7 @@ export const MonthRangePicker = ({
                   key={month}
                   type="button"
                   disabled={month > max}
-                  aria-label={monthName(month, 'long')}
+                  aria-label={monthName(month, 'long', locale)}
                   aria-pressed={end || inside}
                   onClick={() => pick(month)}
                   className={cn(
@@ -97,18 +114,18 @@ export const MonthRangePicker = ({
                     end ? 'bg-primary text-primary-foreground' : inside ? 'bg-secondary text-secondary-foreground' : 'enabled:hover:bg-muted',
                   )}
                 >
-                  {monthName(month, 'short')}
+                  {monthName(month, 'short', locale)}
                 </button>
               );
             })}
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground" aria-live="polite">
-              {start ? 'Pick another month for a range' : 'Pick a month'}
+              {start ? texts.pickAnother : texts.pickMonth}
             </span>
-            <Button variant="text" size="sm" onClick={() => { onReset(); onOpenChange(false); }}>Reset</Button>
+            <Button variant="text" size="sm" onClick={() => { onReset(); onOpenChange(false); }}>{texts.reset}</Button>
           </div>
-          <div className="grid grid-cols-2 gap-2 border-t pt-3" role="group" aria-label="Quick select">
+          <div className="grid grid-cols-2 gap-2 border-t pt-3" role="group" aria-label={texts.quickSelect}>
             {presets.map((o) => (
               <Button key={o.value} variant="outlined" size="sm" onClick={() => { onPreset(o.value); onOpenChange(false); }}>{o.label}</Button>
             ))}

@@ -2,6 +2,7 @@
 // the Apps Script API (scripts.run) and the signed-in Google token. The browser
 // cannot call api.comdirect.de itself because comdirect refuses cross-site requests.
 // The script's source is in /apps-script; see the README for deployment.
+import { AppError } from '../../../domain/appError';
 import type { HttpRequest, HttpResponse, HttpTransport } from '../comdirect/ComdirectConnector';
 import { SessionExpiredError } from './SheetsClient';
 
@@ -22,14 +23,11 @@ export const appsScriptRelay =
     if (res.status === 401) throw new SessionExpiredError();
     const json = (await res.json().catch(() => ({}))) as RunResponse;
     if (res.status === 403)
-      throw new Error(
-        'Google refused to run the comdirect relay. Sign out and in again to grant the new permission, ' +
-          'and check the script is deployed as an API executable in the same Cloud project.',
-      );
-    if (!res.ok) throw new Error(`Apps Script API error ${res.status}: ${json.error?.message ?? res.statusText}`);
+      throw new AppError('comdirectRelayDenied');
+    if (!res.ok) throw new AppError('appsScriptApi', { status: res.status, reason: json.error?.message ?? res.statusText });
     const scriptError = json.error?.details?.[0]?.errorMessage;
-    if (scriptError) throw new Error(`comdirect relay failed: ${scriptError}`);
+    if (scriptError) throw new AppError('comdirectRelayFailed', { reason: scriptError });
     const result = json.response?.result;
-    if (!result) throw new Error('comdirect relay returned nothing.');
+    if (!result) throw new AppError('comdirectRelayEmpty');
     return result;
   };

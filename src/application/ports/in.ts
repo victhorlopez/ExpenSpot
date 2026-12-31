@@ -8,7 +8,7 @@ import type { Period } from '../../domain/period';
 import type { PendingScan } from '../../domain/pendingScan';
 import type { ParsedReceipt, ReceiptLineRecord } from '../../domain/receipt';
 import type { MatchResult } from '../../domain/receiptMatch';
-import type { BankCredentials, BankImportInput, TanHandler } from './out';
+import type { BankCredentials, BankImportInput, PullProgress, TanHandler } from './out';
 
 export interface NewExpenseInput {
   date: string;
@@ -177,16 +177,17 @@ export interface BankImportUseCases {
     connectorId: string,
     credentials: BankCredentials,
     tan: TanHandler,
-    onProgress?: (message: string) => void,
+    onProgress?: (progress: PullProgress) => void,
     daysBack?: number,
   ): Promise<ImportResult>;
 }
 
 export interface SourceInfo {
   readonly id: string;
+  /** English; the UI translates it by id. */
   readonly title: string;
-  /** Noun for one item ("transaction", "product"). */
-  readonly itemNoun: string;
+  /** What one item is. */
+  readonly itemNoun: 'transaction' | 'product';
   /** Whether the source can contain income (shows income/net figures). */
   readonly hasIncome: boolean;
 }

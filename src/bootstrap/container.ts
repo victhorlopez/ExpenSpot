@@ -253,9 +253,7 @@ const receiptParser = (google: GoogleData | undefined, relayScript: string | und
     return new GeminiReceiptParser(geminiViaAppsScript(google.accessToken, relayScript), shrinkImage);
   return {
     parse: async () => {
-      throw new ReceiptParserUnavailableError(
-        relayScript ? 'Sign in with Google to read tickets.' : 'Ticket reading is not set up in this build.',
-      );
+      throw new ReceiptParserUnavailableError(relayScript ? 'scanSignIn' : 'scanNotSetUp');
     },
   };
 };

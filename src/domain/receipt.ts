@@ -77,3 +77,15 @@ export const discountsFollowTheirProduct = (
     return product?.productCategoryId ? { ...l, productCategoryId: product.productCategoryId } : l;
   });
 };
+
+/** Store name of a ticket saved without one. Saved in English; the UI translates it. */
+export const UNKNOWN_STORE = 'Unknown store';
+
+const RECEIPT_PREFIX = 'Receipt ';
+
+/** Description of the expense a ticket creates. Saved in English; the UI translates it. */
+export const receiptDescription = (merchant: string): string => RECEIPT_PREFIX + merchant;
+
+/** The store in a description made by receiptDescription; undefined for any other text. */
+export const receiptStore = (description: string): string | undefined =>
+  description.startsWith(RECEIPT_PREFIX) ? description.slice(RECEIPT_PREFIX.length) : undefined;

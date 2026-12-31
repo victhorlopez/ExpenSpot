@@ -4,27 +4,22 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { flowOf, type Expense } from '../../../../domain/expense';
 import { contains } from '../../../../domain/period';
 import { labelKey } from '../../../../domain/spend';
-import { categoryName } from '../common/colors';
 import { PeriodPicker } from '../common/PeriodPicker';
 import { useAsync } from '../common/useAsync';
 import { usePeriod } from '../common/usePeriod';
 import { useBankSync } from '../banksync/BankSync';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 import { CategoryForm } from './CategoryForm';
 import { EditExpenseDialog } from './EditExpenseDialog';
 import { ExpenseForm } from './ExpenseForm';
 import { TransactionsTable, type Sort, type SortKey } from './TransactionsTable';
 
-const SOURCES = [
-  { value: '', label: 'All sources' },
-  { value: 'manual', label: 'Manual' },
-  { value: 'receipt', label: 'Scanned tickets' },
-  { value: 'bank', label: 'Bank import' },
-];
-
 export const TransactionsPage = () => {
   const { expenses, receipts } = useServices();
   const bankSync = useBankSync();
+  const i18n = useI18n();
+  const { t, errorText, categoryName, storedText } = i18n;
   const navigate = useNavigate();
   const [p, setP] = usePeriod();
   const [params, setParams] = useSearchParams();
@@ -40,7 +35,7 @@ export const TransactionsPage = () => {
   const [showForm, setShowForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<unknown>(null);
 
   const [state, reload, updateData] = useAsync(
     async () => {
@@ -66,12 +61,12 @@ export const TransactionsPage = () => {
       .filter((e) => !merchant || (isSpend(e) && labelKey(e.merchant ?? '') === labelKey(merchant)))
       .filter((e) => !category || e.categoryId === category)
       .filter((e) => !source || (source === 'bank' ? e.source.startsWith('bank:') : e.source === source))
-      .filter((e) => !q || `${e.description} ${e.merchant ?? ''}`.toLowerCase().includes(q))
+      .filter((e) => !q || `${e.description} ${storedText(e.description)} ${storedText(e.merchant ?? '')}`.toLowerCase().includes(q))
       .sort((a, b) => {
         const d = sort.key === 'date' ? a.date.localeCompare(b.date) : a.amount.cents - b.amount.cents;
         return sort.desc ? -d : d;
       });
-  }, [data, p, item, merchant, category, source, search, sort]);
+  }, [data, p, item, merchant, category, source, search, sort, storedText]);
 
   const setCategory = (c: string) =>
     setParams((prev) => {
@@ -87,11 +82,11 @@ export const TransactionsPage = () => {
       q.delete('merchant');
       return q;
     });
-  const only = [item, merchant].filter(Boolean).join(' · ');
+  const only = [item, merchant].filter(Boolean).map(storedText).join(' · ');
   const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }));
   const total = rows.reduce((s, e) => s + e.amount.cents, 0);
   const categories = data?.categories;
-  const categoryOptions = useMemo(() => (categories ?? []).map((c) => ({ value: c.id, label: c.name })), [categories]);
+  const categoryOptions = useMemo(() => i18n.categoryOptions(categories ?? []), [categories, i18n]);
 
   /** Shows the new category at once; writing it to the spreadsheet carries on in the background. */
   const classify = useCallback(
@@ -99,7 +94,7 @@ export const TransactionsPage = () => {
       setSaveError(null);
       updateData((d) => ({ ...d, items: d.items.map((e) => (e.id === id ? { ...e, categoryId } : e)) }));
       expenses.classify(id, categoryId).catch((e: unknown) => {
-        setSaveError((e as Error).message);
+        setSaveError(e);
         reload(); // show what the app really holds
       });
     },
@@ -115,11 +110,11 @@ export const TransactionsPage = () => {
     <div className="page">
       <div className={`tx-head ${showFilters ? 'filters-open' : ''}`}>
       <div className="page-head">
-        <PageTitle>Transactions</PageTitle>
+        <PageTitle>{t.nav.transactions}</PageTitle>
         <div className="row">
           {bankSync.available && (
             <div className="tx-pull">
-              <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> Pull transactions</Button>
+              <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> {t.common.pullTransactions}</Button>
             </div>
           )}
           <PeriodPicker value={p} onChange={setP} />
@@ -128,23 +123,33 @@ export const TransactionsPage = () => {
 
       <div className="toolbar">
         <div className="grow">
-          <TextField type="search" placeholder="Search description or merchant" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" width="full" />
+          <TextField type="search" placeholder={t.transactions.searchHint} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t.transactions.search} width="full" />
         </div>
         <div className="tx-filter-toggle">
-          <FilterButton open={showFilters} count={(category ? 1 : 0) + (source ? 1 : 0)} onClick={() => setShowFilters((v) => !v)} />
+          <FilterButton label={t.transactions.filters} open={showFilters} count={(category ? 1 : 0) + (source ? 1 : 0)} onClick={() => setShowFilters((v) => !v)} />
         </div>
         <div className="tx-filters">
         <Select
-          aria-label="Category"
+          aria-label={t.common.category}
           value={category}
           onChange={setCategory}
-          options={[{ value: '', label: 'All categories' }, ...categoryOptions]}
+          options={[{ value: '', label: t.transactions.allCategories }, ...categoryOptions]}
         />
-        <Select aria-label="Source" value={source} onChange={setSource} options={SOURCES} />
-        <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? 'Close' : <><Icon name="add" /> Category</>}</Button>
+        <Select
+          aria-label={t.transactions.source}
+          value={source}
+          onChange={setSource}
+          options={[
+            { value: '', label: t.transactions.allSources },
+            { value: 'manual', label: t.transactions.manual },
+            { value: 'receipt', label: t.transactions.scannedTickets },
+            { value: 'bank', label: t.transactions.bankImport },
+          ]}
+        />
+        <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? t.common.close : <><Icon name="add" /> {t.common.category}</>}</Button>
         </div>
         <div className="tx-add">
-          <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => setShowForm((v) => !v)}>{showForm ? 'Close' : <><Icon name="add" /> Add expense</>}</Button>
+          <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => setShowForm((v) => !v)}>{showForm ? t.common.close : <><Icon name="add" /> {t.transactions.addExpense}</>}</Button>
         </div>
       </div>
       </div>
@@ -152,22 +157,22 @@ export const TransactionsPage = () => {
       {only && (
         <div className="item-filter">
           <Chip>
-            <Text lines={1} title={only}>Showing only {only}</Text>
-            <LinkButton onClick={showAll}>Show all</LinkButton>
+            <Text lines={1} title={only}>{t.transactions.showingOnly(only)}</Text>
+            <LinkButton onClick={showAll}>{t.transactions.showAll}</LinkButton>
           </Chip>
         </div>
       )}
       {showCategoryForm && <CategoryForm onSaved={reload} />}
       {showForm && data && <ExpenseForm categories={data.categories} onAdded={reload} />}
 
-      {state.status === 'error' && <Banner tone="error">Could not load transactions: {state.error.message}</Banner>}
-      {saveError && <Banner tone="error">Could not save the category: {saveError}</Banner>}
-      {!data && <Card><Text muted>Loading…</Text></Card>}
+      {state.status === 'error' && <Banner tone="error">{t.transactions.loadError(errorText(state.error))}</Banner>}
+      {saveError !== null && <Banner tone="error">{t.transactions.saveError(errorText(saveError))}</Banner>}
+      {!data && <Card><Text muted>{t.common.loading}</Text></Card>}
 
       {data && (
         <Card>
           {rows.length === 0 ? (
-            <Text muted>No transactions match these filters.</Text>
+            <Text muted>{t.transactions.none}</Text>
           ) : (
             <TransactionsTable
               expenses={rows}
@@ -180,7 +185,7 @@ export const TransactionsPage = () => {
               onClassify={classify}
               onCreateRule={createRule}
               onEdit={setEditing}
-              footer={<>{rows.length} transactions{category && ` in ${categoryName(data.categories, category)}`}</>}
+              footer={category ? t.transactions.countIn(rows.length, categoryName(data.categories, category)) : t.transactions.count(rows.length)}
               totalCents={total}
             />
           )}

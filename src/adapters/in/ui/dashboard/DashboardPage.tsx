@@ -5,6 +5,7 @@ import { contains } from '../../../../domain/period';
 import { PeriodPicker } from '../common/PeriodPicker';
 import { useAsync } from '../common/useAsync';
 import { periodQuery, usePeriod } from '../common/usePeriod';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 import { BudgetCard } from './BudgetCard';
 import { CategoryBreakdown } from './CategoryBreakdown';
@@ -16,9 +17,9 @@ import { TrendChart } from './TrendChart';
  * Where a click on a category leads, per source. Add an entry when adding a source with its own list page.
  * byEntry: that page can also show a single item or merchant (?item=, ?merchant=).
  */
-const DRILL_DOWN: Record<string, { path: string; label: string; byEntry?: boolean }> = {
-  expenses: { path: '/transactions', label: 'See all transactions', byEntry: true },
-  shopping: { path: '/shopping/receipts', label: 'See all receipts' },
+const DRILL_DOWN: Record<string, { path: string; label: 'allTransactions' | 'allReceipts'; byEntry?: boolean }> = {
+  expenses: { path: '/transactions', label: 'allTransactions', byEntry: true },
+  shopping: { path: '/shopping/receipts', label: 'allReceipts' },
 };
 
 /**
@@ -27,9 +28,11 @@ const DRILL_DOWN: Record<string, { path: string; label: string; byEntry?: boolea
  */
 export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
   const { analytics } = useServices();
+  const { t, errorText, sourceTitle } = useI18n();
   const [p, setP] = usePeriod();
   const [state, retry] = useAsync(() => analytics.dashboard(sourceId, p), [analytics, sourceId, p.from, p.to]);
   const model = state.data;
+  const source = model?.source ?? analytics.sources().find((s) => s.id === sourceId);
   const drill = DRILL_DOWN[sourceId];
   const drillHref = (category?: string) =>
     drill ? `${drill.path}${periodQuery(p, category ? { category } : {})}` : undefined;
@@ -40,17 +43,17 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
   return (
     <div className="page">
       <div className="page-head">
-        <PageTitle>{model?.source.title ?? analytics.sources().find((s) => s.id === sourceId)?.title}</PageTitle>
+        <PageTitle>{source && sourceTitle(source)}</PageTitle>
         <PeriodPicker value={p} onChange={setP} />
       </div>
 
       {state.status === 'error' && (
         <Banner tone="error">
-          Could not load data: {state.error.message}
-          <Button variant="text" size="sm" onClick={retry}>Retry</Button>
+          {t.dashboard.loadError(errorText(state.error))}
+          <Button variant="text" size="sm" onClick={retry}>{t.dashboard.retry}</Button>
         </Banner>
       )}
-      {!model && state.status === 'loading' && <Card><Text muted>Loading…</Text></Card>}
+      {!model && state.status === 'loading' && <Card><Text muted>{t.common.loading}</Text></Card>}
 
       {model && !model.hasAnyData && <NoData sourceId={sourceId} />}
 
@@ -60,7 +63,7 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
           {/* Budgets are about now, so they would mislead next to another month's figures. */}
           {sourceId === 'expenses' && contains(p, new Date().toISOString()) && <BudgetCard />}
           {model.kpis.itemCount === 0 ? (
-            <Card><Text muted>Nothing recorded in this period.</Text></Card>
+            <Card><Text muted>{t.dashboard.nothingInPeriod}</Text></Card>
           ) : (
             <>
               <div className="grid-2">
@@ -69,14 +72,14 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
               </div>
               <div className="grid-2">
                 <RankedList
-                  title={model.source.itemNoun === 'product' ? 'Top products' : 'Biggest items'}
+                  title={model.source.itemNoun === 'product' ? t.dashboard.topProducts : t.dashboard.biggestItems}
                   entries={model.topLabels}
                   categories={model.categories}
                   hrefFor={entryHref('item')}
                 />
                 {model.merchantCount > 1 && (
                   <RankedList
-                    title={sourceId === 'shopping' ? 'By store' : 'Top merchants'}
+                    title={sourceId === 'shopping' ? t.dashboard.byStore : t.dashboard.topMerchants}
                     entries={model.topMerchants}
                     categories={model.categories}
                     hrefFor={entryHref('merchant')}
@@ -86,7 +89,7 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
               {drill && (
                 <div className="row">
                   <Button asChild variant="outlined">
-                    <Link to={drillHref()!}>{drill.label} <Icon name="chevron-right" /></Link>
+                    <Link to={drillHref()!}>{t.dashboard[drill.label]} <Icon name="chevron-right" /></Link>
                   </Button>
                 </div>
               )}
@@ -99,19 +102,18 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
 };
 
 const NoData = ({ sourceId }: { sourceId: string }) => {
+  const { t } = useI18n();
   const shopping = sourceId === 'shopping';
   return (
     <EmptyState
-      title={shopping ? 'No tickets scanned yet' : 'No expenses yet'}
+      title={shopping ? t.dashboard.noTickets : t.dashboard.noExpenses}
       action={
         <Button asChild>
-          <Link to={shopping ? '/shopping/scan' : '/transactions'}>{shopping ? 'Scan a ticket' : 'Add an expense'}</Link>
+          <Link to={shopping ? '/shopping/scan' : '/transactions'}>{shopping ? t.receipts.scan : t.dashboard.addExpense}</Link>
         </Button>
       }
     >
-      {shopping
-        ? 'Scan a supermarket ticket to see what you spend on groceries, product by product.'
-        : 'Add your first expense to get started.'}
+      {shopping ? t.dashboard.noTicketsText : t.dashboard.noExpensesText}
     </EmptyState>
   );
 };

@@ -8,12 +8,14 @@
 //   3. POST .../sessions/{id}/validate                  -> TAN challenge (x-once-authentication-info)
 //   4. PATCH .../sessions/{id} (+ TAN)                  -> session TAN active
 //   5. POST /oauth/token  grant_type=cd_secondary      -> token for BANKING_RO
+import { AppError, type ErrorCode, type ErrorParams } from '../../../domain/appError';
 import type {
   ApiPullInput,
   BankConnector,
   BankCredentials,
   BankImportInput,
   BankTransaction,
+  PullProgress,
   TanChallenge,
 } from '../../../application/ports/out';
 
@@ -58,12 +60,13 @@ interface AccountBalance {
   account?: { accountType?: { key?: string; text?: string }; accountDisplayId?: string };
 }
 
-export class ComdirectError extends Error {
+export class ComdirectError extends AppError {
   constructor(
-    message: string,
+    code: ErrorCode,
+    params?: ErrorParams,
     readonly status?: number,
   ) {
-    super(message);
+    super(code, params);
   }
 }
 
@@ -82,13 +85,13 @@ export class ComdirectConnector implements BankConnector {
     const say = input.onProgress ?? (() => {});
     const api = new ComdirectSession(this.http);
 
-    say('Logging in…');
+    say({ step: 'login' });
     await api.login(input.credentials);
-    say('Waiting for TAN approval…');
+    say({ step: 'tan' });
     await api.activateSessionTan(input.tan);
     await api.upgradeToBanking(input.credentials);
 
-    say('Finding your Girokonto…');
+    say({ step: 'account' });
     const accountId = await api.girokontoId();
     return this.pageTransactions(api, accountId, input, say);
   }
@@ -98,7 +101,7 @@ export class ComdirectConnector implements BankConnector {
     api: ComdirectSession,
     accountId: string,
     input: ApiPullInput,
-    say: (m: string) => void,
+    say: (p: PullProgress) => void,
   ): Promise<BankTransaction[]> {
     const out: BankTransaction[] = [];
     let first = 0;
@@ -126,7 +129,7 @@ export class ComdirectConnector implements BankConnector {
         if (tx.date < input.earliest) reachedEnd = true;
         else out.push(tx);
       }
-      say(`Fetched ${out.length} transactions…`);
+      say({ step: 'fetching', count: out.length });
       first += rows.length;
       if ((reachedEnd && newestFirst) || (matches !== undefined && first >= matches)) break;
     }
@@ -154,14 +157,14 @@ class ComdirectSession {
   async activateSessionTan(tan: (c: TanChallenge) => Promise<string | undefined>): Promise<void> {
     const sessions = await this.get<{ identifier: string }[]>('/api/session/clients/user/v1/sessions');
     const identifier = sessions[0]?.identifier;
-    if (!identifier) throw new ComdirectError('comdirect returned no session.');
+    if (!identifier) throw new ComdirectError('comdirectNoSession');
     const body = JSON.stringify({ identifier, sessionTanActive: true, activated2FA: true });
 
     const validate = await this.send('POST', `/api/session/clients/user/v1/sessions/${identifier}/validate`, body);
     const info = parseJson<{ id?: string; typ?: string; challenge?: string }>(
       validate.headers['x-once-authentication-info'],
     );
-    if (!info?.id) throw new ComdirectError('comdirect did not start a TAN challenge.');
+    if (!info?.id) throw new ComdirectError('comdirectNoTan');
 
     const answer = await tan(toChallenge(info.typ, info.challenge));
     const headers: Record<string, string> = { 'x-once-authentication-info': JSON.stringify({ id: info.id }) };
@@ -184,7 +187,7 @@ class ComdirectSession {
     const giro =
       accounts.find((a) => a.account?.accountType?.key === 'CA') ??
       accounts.find((a) => /giro/i.test(a.account?.accountType?.text ?? ''));
-    if (!giro) throw new ComdirectError('No Girokonto found on this comdirect login.');
+    if (!giro) throw new ComdirectError('comdirectNoAccount');
     return giro.accountId;
   }
 
@@ -204,9 +207,8 @@ class ComdirectSession {
       // comdirect's own reason (e.g. invalid_client vs. invalid_grant); it never echoes the credentials.
       const reason = [json?.error, json?.error_description].filter(Boolean).join(': ') || res.body.slice(0, 200);
       throw new ComdirectError(
-        res.status === 400 || res.status === 401
-          ? `comdirect rejected the login (${res.status} ${reason}). Check Zugangsnummer and PIN, and client_id / client_secret (typed, or COMDIRECT_CLIENT_ID / COMDIRECT_CLIENT_SECRET in the relay's Script Properties).`
-          : `comdirect login failed (${res.status}): ${reason}`,
+        res.status === 400 || res.status === 401 ? 'comdirectLoginRejected' : 'comdirectLoginFailed',
+        { status: res.status, reason },
         res.status,
       );
     }
@@ -231,9 +233,8 @@ class ComdirectSession {
     const res = await this.http({ method, path, headers, body });
     if (res.status < 200 || res.status >= 300)
       throw new ComdirectError(
-        res.status === 429
-          ? 'comdirect is rate-limiting requests. Try again in a few minutes.'
-          : `comdirect request failed (${res.status} on ${path.split('?')[0]}): ${res.body.slice(0, 200)}`,
+        res.status === 429 ? 'comdirectRateLimit' : 'comdirectRequestFailed',
+        { status: res.status, path: path.split('?')[0], reason: res.body.slice(0, 200) },
         res.status,
       );
     return res;

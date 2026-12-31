@@ -1,3 +1,4 @@
+import { AppError } from '../../domain/appError';
 import { kindOf } from '../../domain/category';
 import { ALL_SPENDING_ID, evaluateAlerts, validateAlert, type AlertStatus, type CategoryAlert } from '../../domain/categoryAlerts';
 import type { CategoryAlertUseCases, NewAlertInput } from '../ports/in';
@@ -30,8 +31,8 @@ export class CategoryAlertService implements CategoryAlertUseCases {
   async save(input: NewAlertInput): Promise<CategoryAlert> {
     if (input.categoryId !== ALL_SPENDING_ID) {
       const category = (await this.d.categories.list()).find((c) => c.id === input.categoryId);
-      if (!category) throw new Error(`Unknown category: ${input.categoryId}`);
-      if (kindOf(category) !== 'spend') throw new Error('Only spending categories can have a budget');
+      if (!category) throw new AppError('categoryUnknown', { id: input.categoryId });
+      if (kindOf(category) !== 'spend') throw new AppError('budgetSpendOnly');
     }
     const existing = input.id ? (await this.d.alerts.list()).find((a) => a.id === input.id) : undefined;
     const alert: CategoryAlert = {

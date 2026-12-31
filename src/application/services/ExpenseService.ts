@@ -1,3 +1,4 @@
+import { AppError } from '../../domain/appError';
 import { loadCategorizer } from './categorizer';
 import { isValidIsoDate, type Expense } from '../../domain/expense';
 import { money } from '../../domain/money';
@@ -65,10 +66,10 @@ export class ExpenseService implements ExpenseUseCases {
 
   async update(expenseId: string, input: EditExpenseInput): Promise<Expense> {
     validate(input);
-    if (input.amountCents === 0) throw new Error('The amount cannot be zero');
+    if (input.amountCents === 0) throw new AppError('amountZero');
     const found = await this.find(expenseId);
     if (isBankExpense(found) && (input.date !== found.date || input.amountCents !== found.amount.cents))
-      throw new Error("The date and amount of a bank transaction are the bank's and cannot be changed");
+      throw new AppError('bankDateAmount');
     await this.checkCategory(input.categoryId);
     const updated: Expense = {
       ...found,
@@ -123,16 +124,16 @@ export class ExpenseService implements ExpenseUseCases {
 
   private async find(id: string): Promise<Expense> {
     const found = (await this.expenses.list()).find((e) => e.id === id);
-    if (!found) throw new Error(`Expense not found: ${id}`);
+    if (!found) throw new AppError('expenseNotFound', { id });
     return found;
   }
 
   private async checkCategory(id: string): Promise<void> {
-    if (!(await this.categoryRepo.list()).some((c) => c.id === id)) throw new Error(`Unknown category: ${id}`);
+    if (!(await this.categoryRepo.list()).some((c) => c.id === id)) throw new AppError('categoryUnknown', { id });
   }
 }
 
 const validate = (input: { date: string; description: string }) => {
-  if (!isValidIsoDate(input.date)) throw new Error(`Invalid date: ${input.date}`);
-  if (!input.description.trim()) throw new Error('Description is required');
+  if (!isValidIsoDate(input.date)) throw new AppError('dateInvalid', { date: input.date });
+  if (!input.description.trim()) throw new AppError('descriptionRequired');
 };

@@ -1,3 +1,4 @@
+import { AppError } from '../../domain/appError';
 import { daysSincePull, isStale, pullWindowStart } from '../../domain/bankSync';
 import { loadCategorizer } from './categorizer';
 import type { Expense } from '../../domain/expense';
@@ -14,6 +15,7 @@ import type {
   CategoryRuleRepository,
   ExpenseRepository,
   IdGenerator,
+  PullProgress,
   TanHandler,
 } from '../ports/out';
 
@@ -66,12 +68,12 @@ export class BankImportService implements BankImportUseCases {
     connectorId: string,
     credentials: BankCredentials,
     tan: TanHandler,
-    onProgress?: (message: string) => void,
+    onProgress?: (progress: PullProgress) => void,
     daysBack?: number,
   ): Promise<ImportResult> {
     const connector = this.connector(connectorId, 'api');
     // Guards against a double click or a second popup starting a parallel pull.
-    if (this.pulling) throw new Error('A pull is already running.');
+    if (this.pulling) throw new AppError('pullRunning');
     this.pulling = true;
     try {
       const state = await this.syncState(connectorId);

@@ -1,6 +1,7 @@
 import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './adapters/in/ui/App';
+import { I18nProvider } from './adapters/in/ui/i18n/I18nContext';
 import { ServicesProvider } from './adapters/in/ui/ServicesContext';
 import { createServices, openSheetFileStores } from './bootstrap/container';
 import { useGoogleAccount } from './bootstrap/useGoogleAccount';
@@ -39,6 +40,8 @@ const Root = () => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    <I18nProvider>
+      <Root />
+    </I18nProvider>
   </StrictMode>,
 );

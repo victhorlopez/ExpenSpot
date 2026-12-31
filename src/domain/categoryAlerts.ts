@@ -1,6 +1,7 @@
 // Budgets: spending limits per category ("warn me when Eating out passes €200 this
 // month") or for all spending together.
 // Pure; the service feeds it data.
+import { AppError } from './appError';
 import type { Category } from './category';
 import { flowOf, type Expense } from './expense';
 
@@ -36,9 +37,9 @@ export interface AlertStatus {
 }
 
 export const validateAlert = (a: CategoryAlert): void => {
-  if (!a.categoryId) throw new Error('Choose a category');
-  if (!Number.isInteger(a.limitCents) || a.limitCents <= 0) throw new Error('The limit must be more than zero');
-  if (!(a.warnAt > 0 && a.warnAt <= 1)) throw new Error('Warn threshold must be between 1% and 100%');
+  if (!a.categoryId) throw new AppError('budgetCategory');
+  if (!Number.isInteger(a.limitCents) || a.limitCents <= 0) throw new AppError('budgetLimit');
+  if (!(a.warnAt > 0 && a.warnAt <= 1)) throw new AppError('budgetWarnAt');
 };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);

@@ -5,29 +5,19 @@ import { ruleMatches, type BackfillChange, type BackfillScope, type CategoryRule
 import type { Category } from '../../../../domain/category';
 import type { Expense } from '../../../../domain/expense';
 import { categoryIcon } from '../common/categoryIcons';
-import { categoryColor, categoryName } from '../common/colors';
-import { eur } from '../common/format';
+import { categoryColor } from '../common/colors';
 import { useAsync } from '../common/useAsync';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 
-const MATCHES: { value: RuleMatch; label: string }[] = [
-  { value: 'contains', label: 'contains' },
-  { value: 'startsWith', label: 'starts with' },
-  { value: 'equals', label: 'is exactly' },
-  { value: 'regex', label: 'matches regex' },
-];
-const FIELDS: { value: RuleField; label: string }[] = [
-  { value: 'any', label: 'Description or merchant' },
-  { value: 'description', label: 'Description' },
-  { value: 'merchant', label: 'Merchant' },
-];
-const SOURCE_LABEL = { history: 'same text before', rule: 'rule', keyword: 'keyword', none: '' } as const;
-
-const describeCondition = (r: Pick<CategoryRule, 'field' | 'match'>) =>
-  `${FIELDS.find((f) => f.value === r.field)?.label ?? r.field} ${MATCHES.find((m) => m.value === r.match)?.label ?? r.match}`;
+const MATCHES: readonly RuleMatch[] = ['contains', 'startsWith', 'equals', 'regex'];
+const FIELDS: readonly RuleField[] = ['any', 'description', 'merchant'];
 
 export const RulesPage = () => {
   const { rules, expenses } = useServices();
+  const { t, errorText, categoryName } = useI18n();
+  const describeCondition = (r: Pick<CategoryRule, 'field' | 'match'>) =>
+    `${t.rules.field[r.field] ?? r.field} ${t.rules.match[r.match] ?? r.match}`;
   const [state, reload] = useAsync(
     async () => {
       const [list, categories, items] = await Promise.all([rules.list(), expenses.categories(), expenses.list()]);
@@ -44,31 +34,28 @@ export const RulesPage = () => {
       setError(null);
       reload();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   };
 
   return (
     <div className="page">
       <div className="page-head">
-        <PageTitle>Category rules</PageTitle>
+        <PageTitle>{t.rules.title}</PageTitle>
       </div>
-      <Text muted>
-        A new transaction gets the category of an earlier one with the same text. If there is none, the first
-        matching rule below applies, then the category keywords. Matching ignores upper/lower case.
-      </Text>
+      <Text muted>{t.rules.intro}</Text>
 
-      {state.status === 'error' && <Banner tone="error">Could not load rules: {state.error.message}</Banner>}
+      {state.status === 'error' && <Banner tone="error">{t.rules.loadError(errorText(state.error))}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
-      {!data && <Card><Text muted>Loading…</Text></Card>}
+      {!data && <Card><Text muted>{t.common.loading}</Text></Card>}
 
       {data && (
         <>
           <RuleForm categories={data.categories} onSubmit={(input) => run(() => rules.add(input))} />
 
-          <Card title="Rules">
+          <Card title={t.nav.rules}>
             {data.list.length === 0 ? (
-              <Text muted>No rules yet.</Text>
+              <Text muted>{t.rules.none}</Text>
             ) : (
               <ItemList
                 numbered
@@ -84,15 +71,15 @@ export const RulesPage = () => {
                     meta: (
                       <>
                         <span>{describeCondition(r)}</span>
-                        <span>{matches === 0 ? 'No matches' : `${matches} match${matches === 1 ? '' : 'es'}`}</span>
+                        <span>{t.rules.matches(matches)}</span>
                       </>
                     ),
                     tooltip: `${describeCondition(r)} “${r.pattern}” → ${category}`,
                     actions: (
                       <>
-                        <IconButton icon="up" label="Move up" disabled={i === 0} onClick={() => run(() => rules.move(r.id, 'up'))} />
-                        <IconButton icon="down" label="Move down" disabled={i === data.list.length - 1} onClick={() => run(() => rules.move(r.id, 'down'))} />
-                        <IconButton icon="delete" label="Delete rule" onClick={() => run(() => rules.remove(r.id))} />
+                        <IconButton icon="up" label={t.rules.moveUp} disabled={i === 0} onClick={() => run(() => rules.move(r.id, 'up'))} />
+                        <IconButton icon="down" label={t.rules.moveDown} disabled={i === data.list.length - 1} onClick={() => run(() => rules.move(r.id, 'down'))} />
+                        <IconButton icon="delete" label={t.rules.delete} onClick={() => run(() => rules.remove(r.id))} />
                       </>
                     ),
                   };
@@ -121,6 +108,7 @@ const RuleForm = ({
   onSubmit: (input: { field: RuleField; match: RuleMatch; pattern: string; categoryId: string }) => Promise<void>;
 }) => {
   const { rules } = useServices();
+  const { t, categoryOptions, storedText } = useI18n();
   const [params, setParams] = useSearchParams();
   const [field, setField] = useState<RuleField>('any');
   const [match, setMatch] = useState<RuleMatch>('contains');
@@ -148,24 +136,24 @@ const RuleForm = ({
   };
 
   return (
-    <Card title="New rule">
+    <Card title={t.rules.new}>
       <form className="form-grid roomy" onSubmit={submit}>
-        <Select label="If" value={field} onChange={(v) => setField(v as RuleField)} options={FIELDS} />
-        <Select label="Condition" value={match} onChange={(v) => setMatch(v as RuleMatch)} options={MATCHES} />
-        <TextField label="Text" placeholder="e.g. airport" value={pattern} onChange={(e) => setPattern(e.target.value)} required width="full" />
+        <Select label={t.rules.if} value={field} onChange={(v) => setField(v as RuleField)} options={FIELDS.map((f) => ({ value: f, label: t.rules.field[f] }))} />
+        <Select label={t.rules.condition} value={match} onChange={(v) => setMatch(v as RuleMatch)} options={MATCHES.map((m) => ({ value: m, label: t.rules.match[m] }))} />
+        <TextField label={t.rules.text} placeholder={t.rules.textExample} value={pattern} onChange={(e) => setPattern(e.target.value)} required width="full" />
         <Select
-          label="Then category"
-          placeholder="Choose…"
+          label={t.rules.thenCategory}
+          placeholder={t.common.choose}
           value={categoryId}
           onChange={setCategoryId}
-          options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          options={categoryOptions(categories)}
         />
-        <Button type="submit" disabled={!pattern.trim() || !categoryId}>Add rule</Button>
+        <Button type="submit" disabled={!pattern.trim() || !categoryId}>{t.rules.add}</Button>
       </form>
       {pattern.trim() && (
         <Text muted>
-          Matches {preview.length} existing transaction{preview.length === 1 ? '' : 's'}
-          {preview.length > 0 && `: ${preview.slice(0, 5).map((e) => e.description).join(' · ')}${preview.length > 5 ? ' …' : ''}`}
+          {t.rules.preview(preview.length)}
+          {preview.length > 0 && `: ${preview.slice(0, 5).map((e) => storedText(e.description)).join(' · ')}${preview.length > 5 ? ' …' : ''}`}
         </Text>
       )}
     </Card>
@@ -184,6 +172,7 @@ const Backfill = ({
   onApplied: () => void;
 }) => {
   const { rules } = useServices();
+  const { t, eur, categoryName, storedText } = useI18n();
   const [scope, setScope] = useState<BackfillScope>('uncategorized');
   const [changes, setChanges] = useState<BackfillChange[] | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -195,43 +184,41 @@ const Backfill = ({
   const apply = async () => {
     const n = await rules.backfill(scope);
     setChanges(null);
-    setDone(`Updated ${n} transaction${n === 1 ? '' : 's'}.`);
+    setDone(t.rules.updated(n));
     onApplied();
   };
 
   return (
     <Card
-      title="Backfill existing transactions"
-      actions={<Button variant="tonal" onClick={async () => { setDone(null); setChanges(await rules.previewBackfill(scope)); }}>Preview</Button>}
+      title={t.rules.backfill}
+      actions={<Button variant="tonal" onClick={async () => { setDone(null); setChanges(await rules.previewBackfill(scope)); }}>{t.rules.showPreview}</Button>}
     >
       <SegmentedButtons
-        aria-label="Which transactions"
+        aria-label={t.rules.whichTransactions}
         value={scope}
         onChange={(v) => setScope(v as BackfillScope)}
         options={[
-          { value: 'uncategorized', label: 'Only uncategorised' },
-          { value: 'all', label: 'All (rules override)' },
+          { value: 'uncategorized', label: t.rules.onlyUncategorized },
+          { value: 'all', label: t.rules.all },
         ]}
       />
       <Text muted>
-        {scope === 'uncategorized'
-          ? 'Fills uncategorised transactions using earlier ones with the same text, then rules, then keywords.'
-          : 'Moves every transaction a rule matches into that rule’s category, even ones you categorised by hand.'}
+        {scope === 'uncategorized' ? t.rules.uncategorizedHint : t.rules.allHint}
       </Text>
       {done && <Banner>{done}</Banner>}
-      {changes && changes.length === 0 && <Text muted>Nothing would change.</Text>}
+      {changes && changes.length === 0 && <Text muted>{t.rules.noChanges}</Text>}
       {changes && changes.length > 0 && (
         <>
           <div className="table-scroll">
             <Table>
               <THead>
                 <Tr>
-                  <Th>Date</Th>
-                  <Th>Description</Th>
-                  <Th>From</Th>
-                  <Th>To</Th>
-                  <Th>Why</Th>
-                  <Th numeric>Amount</Th>
+                  <Th>{t.common.date}</Th>
+                  <Th>{t.common.description}</Th>
+                  <Th>{t.rules.from}</Th>
+                  <Th>{t.rules.to}</Th>
+                  <Th>{t.rules.why}</Th>
+                  <Th numeric>{t.common.amount}</Th>
                 </Tr>
               </THead>
               <TBody>
@@ -240,10 +227,10 @@ const Backfill = ({
                   return (
                     <Tr key={c.expenseId}>
                       <Td>{e?.date}</Td>
-                      <Td><div className="desc-cell">{e?.description}</div></Td>
+                      <Td><div className="desc-cell">{e && storedText(e.description)}</div></Td>
                       <Td muted>{categoryName(categories, c.from)}</Td>
                       <Td>{categoryName(categories, c.to)}</Td>
-                      <Td muted>{SOURCE_LABEL[c.source]}</Td>
+                      <Td muted>{t.rules.source[c.source]}</Td>
                       <Td numeric>{e ? eur(e.amount.cents) : ''}</Td>
                     </Tr>
                   );
@@ -252,7 +239,7 @@ const Backfill = ({
             </Table>
           </div>
           <div className="row end">
-            <Button onClick={apply}>Apply {changes.length} change{changes.length === 1 ? '' : 's'}</Button>
+            <Button onClick={apply}>{t.rules.apply(changes.length)}</Button>
           </div>
         </>
       )}

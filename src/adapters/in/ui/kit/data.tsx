@@ -187,6 +187,7 @@ export interface LimitListItem {
   fraction: number;
   mark?: { fraction: number; label: string };
   used: string;
+  /** Follows `used`, e.g. "of €200". */
   limit: string;
   /** Below the bar: how full it is, and what that leaves. */
   usage: string;
@@ -207,7 +208,7 @@ export const LimitList = ({ items }: { items: readonly LimitListItem[] }) => (
             <span className="text-xs text-muted-foreground">{i.meta}</span>
             <span className="whitespace-nowrap tabular-nums sm:ml-auto">
               <span className="text-lg font-semibold tracking-tight">{i.used}</span>{' '}
-              <span className="text-sm text-muted-foreground">of {i.limit}</span>
+              <span className="text-sm text-muted-foreground">{i.limit}</span>
             </span>
           </div>
           <Meter fraction={i.fraction} tone={i.tone} label={i.usage} mark={i.mark} />

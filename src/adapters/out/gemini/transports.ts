@@ -1,3 +1,4 @@
+import { AppError } from '../../../domain/appError';
 import { SessionExpiredError } from '../google/SheetsClient';
 import type { GeminiTransport } from './GeminiReceiptParser';
 
@@ -23,15 +24,12 @@ export const geminiViaAppsScript =
     // The relay runs only for the account that deployed it ("executionApi: MYSELF"):
     // anyone else gets 403/404, and retrying later will not help.
     if (res.status === 403 || res.status === 404)
-      throw new Error(
-        'Google refused to run the ticket reader. It only works for the Google account that set up the ExpenSpot ' +
-          'relay; if that is you, sign out and in again to grant the permission.',
-      );
-    if (!res.ok) throw new Error(`Apps Script API error ${res.status}: ${json.error?.message ?? res.statusText}`);
+      throw new AppError('geminiRelayDenied');
+    if (!res.ok) throw new AppError('appsScriptApi', { status: res.status, reason: json.error?.message ?? res.statusText });
     const scriptError = json.error?.details?.[0]?.errorMessage;
-    if (scriptError) throw new Error(`Gemini relay failed: ${scriptError}`);
+    if (scriptError) throw new AppError('geminiRelayFailed', { reason: scriptError });
     const result = json.response?.result;
-    if (!result) throw new Error('Gemini relay returned nothing.');
+    if (!result) throw new AppError('geminiRelayEmpty');
     return result;
   };
 

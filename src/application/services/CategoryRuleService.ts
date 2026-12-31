@@ -1,3 +1,4 @@
+import { AppError } from '../../domain/appError';
 import { UNCATEGORIZED_ID } from '../../domain/category';
 import {
   planBackfill,
@@ -77,7 +78,7 @@ export class CategoryRuleService implements CategoryRuleUseCases {
 
   private async build(input: NewRuleInput): Promise<CategoryRule> {
     const [rules, categories] = await Promise.all([this.d.rules.list(), this.d.categories.list()]);
-    if (!categories.some((c) => c.id === input.categoryId)) throw new Error(`Unknown category: ${input.categoryId}`);
+    if (!categories.some((c) => c.id === input.categoryId)) throw new AppError('categoryUnknown', { id: input.categoryId });
     const rule: CategoryRule = {
       id: this.d.ids.next(),
       categoryId: input.categoryId,

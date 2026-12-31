@@ -2,12 +2,13 @@ import { Banner, Button, Card, Icon, IconButton, PageTitle, RawText, Select, Tab
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ReceiptParserUnavailableError } from '../../../../application/ports/out';
+import { AppError } from '../../../../domain/appError';
 import type { Category } from '../../../../domain/category';
 import { isValidIsoDate, type Expense } from '../../../../domain/expense';
 import { money, parseAmountToCents } from '../../../../domain/money';
 import { OTHER_PRODUCT_ID } from '../../../../domain/productCategory';
 import { linesTotalCents, type ParsedReceipt } from '../../../../domain/receipt';
-import { eur } from '../common/format';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 
 interface DraftLine {
@@ -49,12 +50,13 @@ const prepare = async (image: Blob, turns: number): Promise<Blob> => {
   ctx.rotate((turns * Math.PI) / 2);
   ctx.drawImage(bmp, -w / 2, -h / 2, w, h);
   bmp.close();
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not prepare the photo'))), 'image/jpeg', 0.85));
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new AppError('photoPrepare'))), 'image/jpeg', 0.85));
 };
 
 /** Upload → read → review and correct → save. Nothing is saved before "Save ticket". */
 export const ScanPage = () => {
   const { receipts, scanning } = useServices();
+  const { t, eur, errorText, categoryOptions, storedText } = useI18n();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const pendingId = params.get('pending');
@@ -66,6 +68,7 @@ export const ScanPage = () => {
   const [turns, setTurns] = useState(0);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoGone, setPhotoGone] = useState(false);
   const [cats, setCats] = useState<Category[]>([]);
   const [parsed, setParsed] = useState<ParsedReceipt | null>(null);
   const [merchant, setMerchant] = useState('');
@@ -84,7 +87,7 @@ export const ScanPage = () => {
     if (!pendingId) return;
     receipts.pendingImage(pendingId).then((img) => {
       if (img) setFile(img);
-      else setError('That photo is no longer on this device.');
+      else setPhotoGone(true);
     });
   }, [pendingId, receipts]);
 
@@ -122,20 +125,20 @@ export const ScanPage = () => {
           ocrText: l.ocrText,
         })),
       );
-      if (r.lines.length === 0) setError('No product lines were recognised. Try a sharper, straight photo, or add the lines by hand.');
+      if (r.lines.length === 0) setError(t.scan.noLines);
     } catch (e) {
       if (e instanceof ReceiptParserUnavailableError && !pendingId) {
         // Temporary problem: keep the photo on this device so it can be read later.
         try {
-          await receipts.queueScan(image, e.message);
-          setNotice(`${e.message} The photo is saved on this device; read it later from Receipts.`);
+          await receipts.queueScan(image, errorText(e));
+          setNotice(`${errorText(e)} ${t.scan.photoSaved}`);
           setFile(null);
           setPreview(undefined);
         } catch (qe) {
-          setError(`${e.message} ${(qe as Error).message}`);
+          setError(`${errorText(e)} ${errorText(qe)}`);
         }
       } else {
-        setError(`Could not read the ticket: ${(e as Error).message}`);
+        setError(t.scan.readError(errorText(e)));
       }
     } finally {
       setReading(false);
@@ -223,25 +226,23 @@ export const ScanPage = () => {
       if (pendingId) await receipts.removePendingScan(pendingId);
       navigate(`/shopping/receipts?from=${date.slice(0, 7)}`);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
       setSaving(false);
     }
   };
 
-  const catOptions = cats.map((c) => ({ value: c.id, label: c.name }));
+  const catOptions = categoryOptions(cats);
 
   return (
     <div className="page">
       <div className="page-head">
-        <PageTitle>Scan a ticket</PageTitle>
-        <Link to="/shopping/receipts">Back to receipts</Link>
+        <PageTitle>{t.receipts.scan}</PageTitle>
+        <Link to="/shopping/receipts">{t.scan.back}</Link>
       </div>
 
       {scanning !== 'ready' && (
         <Banner tone="info">
-          {scanning === 'sign-in'
-            ? 'Sign in with Google to read ticket photos. You can still type a ticket in by hand.'
-            : 'Reading ticket photos is not set up in this version. You can still type a ticket in by hand.'}
+          {scanning === 'sign-in' ? t.scan.needsSignIn : t.scan.notSetUp}
         </Banner>
       )}
       <Card>
@@ -250,34 +251,34 @@ export const ScanPage = () => {
             <>
               <Button asChild variant={file ? 'outlined' : 'filled'}>
                 <label>
-                  {file ? 'Take another photo' : 'Take a photo'}
+                  {file ? t.scan.takeAnother : t.scan.takePhoto}
                   <input type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
                 </label>
               </Button>
               <Button asChild variant="outlined">
                 <label>
-                  Choose from gallery
+                  {t.scan.gallery}
                   <input type="file" accept="image/*" hidden onChange={pickPhoto} />
                 </label>
               </Button>
             </>
           )}
-          <Button variant={scanning === 'ready' ? 'text' : 'filled'} onClick={enterByHand}>Enter by hand</Button>
+          <Button variant={scanning === 'ready' ? 'text' : 'filled'} onClick={enterByHand}>{t.scan.byHand}</Button>
         </div>
         {scanning === 'ready' && preview && (
           <>
             <div className="preview">
-              <img src={preview} alt="Ticket photo" className={`turned-${turns}`} />
+              <img src={preview} alt={t.scan.photoAlt} className={`turned-${turns}`} />
             </div>
             <div className="row">
-              <Button variant="outlined" onClick={() => setTurns((t) => (t + 3) % 4)} aria-label="Rotate left"><Icon name="rotate-left" /> Rotate</Button>
-              <Button variant="outlined" onClick={() => setTurns((t) => (t + 1) % 4)} aria-label="Rotate right"><Icon name="rotate-right" /> Rotate</Button>
+              <Button variant="outlined" onClick={() => setTurns((n) => (n + 3) % 4)} aria-label={t.scan.rotateLeft}><Icon name="rotate-left" /> {t.scan.rotate}</Button>
+              <Button variant="outlined" onClick={() => setTurns((n) => (n + 1) % 4)} aria-label={t.scan.rotateRight}><Icon name="rotate-right" /> {t.scan.rotate}</Button>
               <Button disabled={reading} onClick={() => void read()}>
-                {reading ? 'Reading…' : parsed ? 'Read again' : 'Read ticket'}
+                {reading ? t.scan.reading : parsed ? t.scan.readAgain : t.scan.readTicket}
               </Button>
             </div>
             <Text as="p" muted small>
-              The photo is sent to Google Gemini to read the lines. If that fails, it is kept on this device to retry.
+              {t.scan.privacy}
             </Text>
           </>
         )}
@@ -285,48 +286,46 @@ export const ScanPage = () => {
 
       {askConsent && (
         <Banner tone="warning">
-          <p>
-            Tickets are read by Google Gemini (free tier). The photo is sent to Google, which may use it to improve its
-            models. Nothing else from ExpenSpot is sent.
-          </p>
+          <p>{t.scan.consent}</p>
           <div className="row">
-            <Button onClick={agree}>Agree and read</Button>
-            <Button variant="text" onClick={() => setAskConsent(false)}>Cancel</Button>
+            <Button onClick={agree}>{t.scan.agree}</Button>
+            <Button variant="text" onClick={() => setAskConsent(false)}>{t.common.cancel}</Button>
           </div>
         </Banner>
       )}
       {notice && (
         <Banner tone="info">
-          {notice} <Link to="/shopping/receipts">Go to receipts</Link>
+          {notice} <Link to="/shopping/receipts">{t.scan.goToReceipts}</Link>
         </Banner>
       )}
+      {photoGone && !file && <Banner tone="error">{t.scan.photoGone}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
 
       {parsed && (
-        <Card title="Check and correct">
+        <Card title={t.scan.check}>
           <div className="form-grid">
-            <TextField label="Store" value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="e.g. Lidl" width="full" />
-            <TextField label="Date of purchase" type="date" value={date} onChange={(e) => setDate(e.target.value)} width="full" />
-            <TextField label="Total on ticket" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0,00" width="full" />
+            <TextField label={t.scan.store} value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder={t.scan.storeExample} width="full" />
+            <TextField label={t.receipts.purchaseDate} type="date" value={date} onChange={(e) => setDate(e.target.value)} width="full" />
+            <TextField label={t.scan.ticketTotal} inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0,00" width="full" />
           </div>
           <div className="table-scroll">
             <Table>
               <THead>
-                <Tr><Th>Qty</Th><Th>Product</Th><Th>Category</Th><Th numeric>Amount</Th><Th /></Tr>
+                <Tr><Th>{t.scan.qty}</Th><Th>{t.scan.product}</Th><Th>{t.common.category}</Th><Th numeric>{t.common.amount}</Th><Th /></Tr>
               </THead>
               <TBody>
                 {lines.map((l) => (
                   <Tr key={l.key}>
-                    <Td><TextField width="narrow" inputMode="numeric" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} aria-label="Quantity" /></Td>
+                    <Td><TextField width="narrow" inputMode="numeric" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} aria-label={t.scan.quantity} /></Td>
                     <Td>
-                      <TextField width="full" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} aria-label="Product" />
-                      {l.ocrText && <Text as="div" muted small title="As read from the ticket">{l.ocrText}</Text>}
+                      <TextField width="full" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} aria-label={t.scan.product} />
+                      {l.ocrText && <Text as="div" muted small title={t.scan.asRead}>{l.ocrText}</Text>}
                     </Td>
                     <Td>
-                      <Select size="sm" aria-label="Category" value={l.productCategoryId} options={catOptions} onChange={(v) => update(l.key, { productCategoryId: v })} />
+                      <Select size="sm" aria-label={t.common.category} value={l.productCategoryId} options={catOptions} onChange={(v) => update(l.key, { productCategoryId: v })} />
                     </Td>
-                    <Td numeric><TextField width="amount" align="right" inputMode="decimal" value={l.amount} onChange={(e) => update(l.key, { amount: e.target.value })} aria-label="Amount" /></Td>
-                    <Td><IconButton icon="close" label="Remove line" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /></Td>
+                    <Td numeric><TextField width="amount" align="right" inputMode="decimal" value={l.amount} onChange={(e) => update(l.key, { amount: e.target.value })} aria-label={t.common.amount} /></Td>
+                    <Td><IconButton icon="close" label={t.scan.removeLine} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /></Td>
                   </Tr>
                 ))}
               </TBody>
@@ -338,7 +337,7 @@ export const ScanPage = () => {
                       size="sm"
                       onClick={() => setLines((ls) => [...ls, { key: Date.now(), description: '', amount: '', quantity: '', productCategoryId: OTHER_PRODUCT_ID }])}
                     >
-                      <Icon name="add" /> Add line
+                      <Icon name="add" /> {t.scan.addLine}
                     </Button>
                   </Td>
                   <Td numeric>{eur(sum)}</Td>
@@ -349,39 +348,37 @@ export const ScanPage = () => {
           </div>
           {mismatch && (
             <Banner tone="warning">
-              Lines add up to {eur(sum)} but the ticket total is {eur(totalCents!)} (difference {eur(totalCents! - sum)}). A line may be missing or misread.
+              {t.scan.mismatch(eur(sum), eur(totalCents!), eur(totalCents! - sum))}
             </Banner>
           )}
           {!dateOk && (
             <Banner tone="warning">
-              No date could be read from the photo. Enter the day you shopped: it is used to find the bank booking.
+              {t.scan.noDate}
             </Banner>
           )}
           {bookings.length > 0 && (
             <Banner tone="info">
               <p>
-                {bookings.length === 1
-                  ? 'This looks like a card payment the bank already booked. Link the ticket to it so the purchase counts once.'
-                  : `${bookings.length} bank bookings could be this payment. Pick one to link the ticket to it, so the purchase counts once.`}
+                {bookings.length === 1 ? t.scan.oneBooking : t.scan.manyBookings(bookings.length)}
               </p>
               <Select
-                aria-label="Bank booking"
+                aria-label={t.scan.bankBooking}
                 value={linkTo}
                 onChange={setLinkTo}
                 options={[
-                  ...bookings.map((b) => ({ value: b.id, label: `Link to ${eur(b.amount.cents)} · ${b.date} · ${short(b.description)}` })),
-                  { value: '', label: 'Save as a separate expense (e.g. paid cash)' },
+                  ...bookings.map((b) => ({ value: b.id, label: t.scan.linkTo(`${eur(b.amount.cents)} · ${b.date} · ${short(storedText(b.description))}`) })),
+                  { value: '', label: t.scan.separate },
                 ]}
               />
             </Banner>
           )}
           <div className="row">
             <Button disabled={!receiptLines.length || !dateOk || saving} onClick={save}>
-              {saving ? 'Saving…' : 'Save ticket'}
+              {saving ? t.common.saving : t.scan.saveTicket}
             </Button>
-            <Button variant="text" onClick={() => setShowRaw((v) => !v)}>{showRaw ? 'Hide' : 'Show'} Gemini's answer</Button>
+            <Button variant="text" onClick={() => setShowRaw((v) => !v)}>{showRaw ? t.scan.hideAnswer : t.scan.showAnswer}</Button>
           </div>
-          {showRaw && <RawText>{parsed.rawText || '(no text recognised)'}</RawText>}
+          {showRaw && <RawText>{parsed.rawText || t.scan.noText}</RawText>}
         </Card>
       )}
     </div>

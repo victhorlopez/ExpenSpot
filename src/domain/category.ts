@@ -1,3 +1,5 @@
+import { AppError } from './appError';
+
 /**
  * What money in a category counts as. Transactions only store the category's id,
  * so changing its kind or name applies to all of them at once.
@@ -40,9 +42,9 @@ const parseKeywords = (raw: string) => raw.split(',').map((k) => k.trim().toLowe
 /** The trimmed name; throws when it is empty or taken by another category. */
 const checkName = (name: string, others: readonly Category[]): string => {
   const trimmed = name.trim();
-  if (!trimmed) throw new Error('Category name is required');
+  if (!trimmed) throw new AppError('categoryNameRequired');
   if (others.some((c) => c.name.toLowerCase() === trimmed.toLowerCase()))
-    throw new Error(`A category named "${trimmed}" already exists`);
+    throw new AppError('categoryNameTaken', { name: trimmed });
   return trimmed;
 };
 
@@ -55,11 +57,11 @@ export interface CategoryInput {
 
 /** The same category (same id) with a new name, keywords or kind. */
 export const editCategory = (current: Category, input: CategoryInput, existing: readonly Category[]): Category => {
-  if (current.id === UNCATEGORIZED_ID) throw new Error('Uncategorized cannot be changed');
+  if (current.id === UNCATEGORIZED_ID) throw new AppError('categoryFixed');
   const kind = input.kind ?? kindOf(current);
   // Typed keywords are trimmed, but a built-in one may need its space: "db " must not become "db".
   const keep = (k: string) => current.keywords.find((old) => old.trim() === k) ?? k;
-  if (isBuiltIn(current.id) && kind !== kindOf(current)) throw new Error('The type of a built-in category cannot be changed');
+  if (isBuiltIn(current.id) && kind !== kindOf(current)) throw new AppError('categoryBuiltInType');
   return {
     id: current.id,
     name: checkName(input.name, existing.filter((c) => c.id !== current.id)),

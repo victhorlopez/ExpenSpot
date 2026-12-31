@@ -1,5 +1,6 @@
 // How a transaction gets its category: learned from history first, then the
 // user's text rules, then the category keywords. Pure; the services feed it data.
+import { AppError } from './appError';
 import { inheritCategory } from './bankSync';
 import { classify } from './classifier';
 import { UNCATEGORIZED_ID, type Category } from './category';
@@ -41,12 +42,12 @@ const texts = (rule: CategoryRule, tx: Classifiable): string[] => {
 
 /** Throws with a readable message if the rule could never work. */
 export const validateRule = (rule: Pick<CategoryRule, 'match' | 'pattern'>): void => {
-  if (!rule.pattern.trim()) throw new Error('The rule needs some text to match');
+  if (!rule.pattern.trim()) throw new AppError('rulePattern');
   if (rule.match === 'regex') {
     try {
       new RegExp(rule.pattern, 'i');
     } catch (e) {
-      throw new Error(`Invalid regular expression: ${(e as Error).message}`);
+      throw new AppError('ruleRegex', { reason: (e as Error).message });
     }
   }
 };

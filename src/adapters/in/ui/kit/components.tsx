@@ -113,10 +113,10 @@ export const LinkButton = (props: Omit<ComponentProps<'button'>, 'className' | '
 );
 
 /** Opens and closes a filter panel; shows how many filters are active. */
-export const FilterButton = ({ open, count, onClick }: { open: boolean; count: number; onClick: () => void }) => (
+export const FilterButton = ({ label, open, count, onClick }: { label: string; open: boolean; count: number; onClick: () => void }) => (
   <Button variant={open || count > 0 ? 'tonal' : 'outlined'} aria-expanded={open} onClick={onClick}>
     <Icon name="filter" />
-    Filters{count > 0 && ` (${count})`}
+    {label}{count > 0 && ` (${count})`}
   </Button>
 );
 

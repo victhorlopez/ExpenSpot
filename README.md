@@ -55,6 +55,18 @@ is a single change. Its type decides how the money counts:
 
 Money in without a category counts as income.
 
+## Languages
+
+English (the default), Catalan and Spanish; the choice is in the sidebar and is kept
+per device. The texts are in `src/adapters/in/ui/i18n/`: `en.ts` defines them and the
+type checker reports anything missing in the others. To add a language, write its file
+and list it in `i18n.ts`.
+
+- Saved data never depends on the language. Built-in category names and "Receipt <store>"
+  descriptions are saved in English and translated when shown; a category you rename keeps your name.
+- Below the UI, errors a user may see are `AppError`s with a code (`domain/appError.ts`),
+  which the UI translates.
+
 ## Google sign-in
 
 Signed-in users' data lives in a `ExpenSpot` spreadsheet in their own Drive (tabs

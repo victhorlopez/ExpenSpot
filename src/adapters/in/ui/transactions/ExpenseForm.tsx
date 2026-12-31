@@ -2,12 +2,14 @@ import { Banner, Button, Card, Checkbox, Select, TextField } from '@kit';
 import { useState, type FormEvent } from 'react';
 import type { Category } from '../../../../domain/category';
 import { parseAmountToCents } from '../../../../domain/money';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 
 const AUTO = '__auto__';
 
 export const ExpenseForm = ({ categories, onAdded }: { categories: Category[]; onAdded: () => void }) => {
   const { expenses } = useServices();
+  const { t, errorText, categoryOptions } = useI18n();
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
@@ -18,7 +20,7 @@ export const ExpenseForm = ({ categories, onAdded }: { categories: Category[]; o
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const cents = parseAmountToCents(amount);
-    if (cents === null || cents === 0) return setError('Enter a valid amount');
+    if (cents === null || cents === 0) return setError(t.common.enterAmount);
     try {
       await expenses.add({
         date,
@@ -31,24 +33,24 @@ export const ExpenseForm = ({ categories, onAdded }: { categories: Category[]; o
       setError(null);
       onAdded();
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
     }
   };
 
   return (
-    <Card title="Add expense">
+    <Card title={t.transactions.addExpense}>
       <form className="form-grid" onSubmit={submit}>
-        <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required width="full" />
-        <TextField label="Description" placeholder="e.g. REWE" value={description} onChange={(e) => setDescription(e.target.value)} required width="full" />
-        <TextField label="Amount" placeholder="12,34" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required width="full" />
+        <TextField label={t.common.date} type="date" value={date} onChange={(e) => setDate(e.target.value)} required width="full" />
+        <TextField label={t.common.description} placeholder={t.transactions.descriptionExample} value={description} onChange={(e) => setDescription(e.target.value)} required width="full" />
+        <TextField label={t.common.amount} placeholder="12,34" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required width="full" />
         <Select
-          label="Category"
+          label={t.common.category}
           value={categoryId}
           onChange={setCategoryId}
-          options={[{ value: AUTO, label: 'Auto-classify' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+          options={[{ value: AUTO, label: t.transactions.autoClassify }, ...categoryOptions(categories)]}
         />
-        <Checkbox checked={moneyIn} onChange={setMoneyIn} label="Money in (income or refund)" />
-        <Button type="submit">Add</Button>
+        <Checkbox checked={moneyIn} onChange={setMoneyIn} label={t.common.moneyIn} />
+        <Button type="submit">{t.transactions.add}</Button>
       </form>
       {error && <Banner tone="error">{error}</Banner>}
     </Card>

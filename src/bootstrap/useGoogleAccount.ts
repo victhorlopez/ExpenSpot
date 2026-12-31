@@ -25,7 +25,7 @@ const openOnce = (session: GoogleSession): Promise<GoogleData> => {
 
 export type AccountState =
   | { status: 'unavailable' } // no client id configured: local-only build
-  | { status: 'signed-out'; lastEmail: string | null; error?: string }
+  | { status: 'signed-out'; lastEmail: string | null; error?: Error }
   | { status: 'connecting'; user?: GoogleUser }
   | { status: 'signed-in'; user: GoogleUser; expired: boolean };
 
@@ -40,7 +40,7 @@ export interface GoogleAccount {
 export const useGoogleAccount = (): GoogleAccount => {
   const [session, setSession] = useState<GoogleSession | null>(() => auth?.restore() ?? null);
   const [google, setGoogle] = useState<GoogleAccount['google']>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
 
@@ -53,7 +53,7 @@ export const useGoogleAccount = (): GoogleAccount => {
     setBusy(true);
     openOnce(session)
       .then((g) => !cancelled && (setGoogle(g), setError(undefined)))
-      .catch((e: Error) => !cancelled && (setError(e.message), setSession(null)))
+      .catch((e: Error) => !cancelled && (setError(e), setSession(null)))
       .finally(() => !cancelled && setBusy(false));
     return () => {
       cancelled = true;
@@ -74,7 +74,7 @@ export const useGoogleAccount = (): GoogleAccount => {
     auth
       .signIn()
       .then(setSession)
-      .catch((e: Error) => (setError(e.message), setBusy(false)));
+      .catch((e: Error) => (setError(e), setBusy(false)));
   }, []);
 
   const signOut = useCallback(() => {

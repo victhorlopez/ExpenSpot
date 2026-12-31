@@ -1,10 +1,13 @@
-import { AppShell, Banner, Brand, Button, Icon, NavItem } from '@kit';
+import { AppShell, Banner, Brand, Button, Icon, NavItem, Select } from '@kit';
+import type { ReactNode } from 'react';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
 import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
 import { AccountButton } from './account/AccountButton';
 import { BankSyncProvider, useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
+import { LANGUAGES, type Language } from './i18n/i18n';
+import { useI18n } from './i18n/I18nContext';
 import { RulesPage } from './rules/RulesPage';
 import { ReceiptsPage } from './shopping/ReceiptsPage';
 import { ScanPage } from './shopping/ScanPage';
@@ -26,15 +29,16 @@ type Props = { account: GoogleAccount };
 
 const Nav = () => {
   const to = useKeepPeriod();
+  const { t } = useI18n();
   return (
     <>
-      <NavItem icon="chart-pie"><NavLink to={to('/')} end>Overview</NavLink></NavItem>
-      <NavItem icon="transfer"><NavLink to={to('/transactions')}>Transactions</NavLink></NavItem>
-      <NavItem icon="wand"><NavLink to="/rules">Rules</NavLink></NavItem>
-      <NavItem icon="tag"><NavLink to="/categories">Categories</NavLink></NavItem>
-      <NavItem icon="bell"><NavLink to="/alerts">Budgets</NavLink></NavItem>
-      <NavItem icon="basket"><NavLink to={to('/shopping')} end>Shopping</NavLink></NavItem>
-      <NavItem icon="receipt"><NavLink to={to('/shopping/receipts')}>Receipts</NavLink></NavItem>
+      <NavItem icon="chart-pie"><NavLink to={to('/')} end>{t.nav.overview}</NavLink></NavItem>
+      <NavItem icon="transfer"><NavLink to={to('/transactions')}>{t.nav.transactions}</NavLink></NavItem>
+      <NavItem icon="wand"><NavLink to="/rules">{t.nav.rules}</NavLink></NavItem>
+      <NavItem icon="tag"><NavLink to="/categories">{t.nav.categories}</NavLink></NavItem>
+      <NavItem icon="bell"><NavLink to="/alerts">{t.nav.budgets}</NavLink></NavItem>
+      <NavItem icon="basket"><NavLink to={to('/shopping')} end>{t.nav.shopping}</NavLink></NavItem>
+      <NavItem icon="receipt"><NavLink to={to('/shopping/receipts')}>{t.nav.receipts}</NavLink></NavItem>
     </>
   );
 };
@@ -42,36 +46,53 @@ const Nav = () => {
 const AppActions = ({ account }: Props) => {
   const { sheetUrl } = useServices();
   const bankSync = useBankSync();
+  const { t, language, setLanguage } = useI18n();
   return (
     <>
       {bankSync.available && (
-        <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> Pull transactions</Button>
+        <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> {t.common.pullTransactions}</Button>
       )}
       <AccountButton account={account} sheetUrl={sheetUrl} />
+      <Select size="sm" aria-label={t.shell.language} value={language} onChange={(v) => setLanguage(v as Language)} options={LANGUAGES} />
     </>
   );
 };
 
 const DemoBanner = ({ account }: Props) => {
   const { demo } = useServices();
+  const { t } = useI18n();
   if (!demo) return null;
   const { state, signIn } = account;
   return (
     <Banner>
       <span>
-        <strong>You're viewing sample data.</strong> Sign in with Google to track your own expenses.
+        <strong>{t.account.demoTitle}</strong> {t.account.demoText}
       </span>
       {state.status === 'signed-out' && (
-        <Button variant="outlined" size="sm" onClick={signIn}>Sign in</Button>
+        <Button variant="outlined" size="sm" onClick={signIn}>{t.account.signIn}</Button>
       )}
     </Banner>
+  );
+};
+
+const Shell = ({ account, children }: Props & { children: ReactNode }) => {
+  const { t } = useI18n();
+  return (
+    <AppShell
+      brand={<Brand mark="€" name="ExpenSpot" />}
+      nav={<Nav />}
+      footer={<AppActions account={account} />}
+      menuLabels={{ open: t.shell.openMenu, close: t.shell.closeMenu }}
+    >
+      {children}
+    </AppShell>
   );
 };
 
 export const App = ({ account }: Props) => (
   <HashRouter>
     <BankSyncProvider>
-      <AppShell brand={<Brand mark="€" name="ExpenSpot" />} nav={<Nav />} footer={<AppActions account={account} />}>
+      <Shell account={account}>
         <div className="page">
           <DemoBanner account={account} />
           <Routes>
@@ -86,7 +107,7 @@ export const App = ({ account }: Props) => (
             <Route path="*" element={<DashboardPage sourceId="expenses" />} />
           </Routes>
         </div>
-      </AppShell>
+      </Shell>
     </BankSyncProvider>
   </HashRouter>
 );

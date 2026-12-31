@@ -1,9 +1,11 @@
 import { Avatar, Button, ErrorText, Text } from '@kit';
 import type { GoogleAccount } from '../../../../bootstrap/useGoogleAccount';
+import { useI18n } from '../i18n/I18nContext';
 
 /** Sign in with Google, or show the account and its spreadsheet. */
 export const AccountButton = ({ account, sheetUrl }: { account: GoogleAccount; sheetUrl?: string }) => {
   const { state, signIn, signOut } = account;
+  const { t, errorText } = useI18n();
   switch (state.status) {
     case 'unavailable':
       // Local-only build. In dev, say why there is no sign-in button.
@@ -13,13 +15,13 @@ export const AccountButton = ({ account, sheetUrl }: { account: GoogleAccount; s
         </Text>
       ) : null;
     case 'connecting':
-      return <Text muted small>Connecting to Google…</Text>;
+      return <Text muted small>{t.account.connecting}</Text>;
     case 'signed-out':
       return (
         <div className="account">
-          {state.error && <ErrorText title={state.error}>Sign-in failed</ErrorText>}
+          {state.error && <ErrorText title={errorText(state.error)}>{t.account.signInFailed}</ErrorText>}
           <Button variant="outlined" size="sm" onClick={signIn}>
-            <Text lines={1}>{state.lastEmail ? `Continue as ${state.lastEmail}` : 'Sign in with Google'}</Text>
+            <Text lines={1}>{state.lastEmail ? t.account.continueAs(state.lastEmail) : t.account.signInGoogle}</Text>
           </Button>
         </div>
       );
@@ -33,13 +35,13 @@ export const AccountButton = ({ account, sheetUrl }: { account: GoogleAccount; s
           <div className="row">
             {sheetUrl && (
               <Button asChild variant="text" size="sm">
-                <a href={sheetUrl} target="_blank" rel="noreferrer">Open sheet</a>
+                <a href={sheetUrl} target="_blank" rel="noreferrer">{t.account.openSheet}</a>
               </Button>
             )}
             {state.expired ? (
-              <Button variant="tonal" size="sm" onClick={signIn}>Reconnect</Button>
+              <Button variant="tonal" size="sm" onClick={signIn}>{t.account.reconnect}</Button>
             ) : (
-              <Button variant="text" size="sm" onClick={signOut}>Sign out</Button>
+              <Button variant="text" size="sm" onClick={signOut}>{t.account.signOut}</Button>
             )}
           </div>
         </div>

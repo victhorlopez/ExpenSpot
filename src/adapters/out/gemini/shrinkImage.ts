@@ -1,3 +1,5 @@
+import { AppError } from '../../../domain/appError';
+
 /**
  * Scales a phone photo down before upload: Gemini reads a 1600 px ticket as well
  * as a 4000 px one, and the smaller file is faster to send and to keep on the device.
@@ -15,6 +17,6 @@ export const shrinkImage = async (image: Blob, maxSide = 1600, quality = 0.85): 
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not shrink the photo'))), 'image/jpeg', quality),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new AppError('photoPrepare'))), 'image/jpeg', quality),
   );
 };

@@ -1,3 +1,4 @@
+import { AppError } from '../../domain/appError';
 import { loadCategorizer } from './categorizer';
 import { classify } from '../../domain/classifier';
 import { isValidIsoDate, type Expense } from '../../domain/expense';
@@ -19,6 +20,8 @@ import {
   correctionId,
   discountsFollowTheirProduct,
   linesTotalCents,
+  receiptDescription,
+  UNKNOWN_STORE,
   type ParsedReceipt,
   type ReceiptCorrection,
   type ReceiptLine,
@@ -64,9 +67,7 @@ export class ReceiptService implements ReceiptUseCases {
   async queueScan(image: Blob, reason?: string): Promise<PendingScan> {
     const waiting = await this.pendingScans();
     if (waiting.length >= MAX_PENDING_SCANS)
-      throw new Error(
-        `${MAX_PENDING_SCANS} photos are already waiting. Read or delete some before saving another.`,
-      );
+      throw new AppError('scanQueueFull', { max: MAX_PENDING_SCANS });
     const scan: PendingScan = {
       id: this.d.ids.next(),
       createdAt: this.now().toISOString(),
@@ -135,14 +136,14 @@ export class ReceiptService implements ReceiptUseCases {
     const totalCents = receipt.total?.cents ?? linesTotalCents(receipt.lines);
     const date = receipt.date ?? this.today();
     const imageId = image ? await this.d.images.store(image, `receipt-${date}-${Date.now()}.jpg`) : undefined;
-    const merchant = receipt.merchant?.trim() || 'Unknown store';
+    const merchant = receipt.merchant?.trim() || UNKNOWN_STORE;
     const productCats = await this.d.productCategories.list();
 
     let expense: Expense;
     if (options.linkTo) {
       // The bank already booked this payment: attach the lines to it, no second expense.
       const booking = (await this.freeBookings()).find((e) => e.id === options.linkTo);
-      if (!booking) throw new Error('That bank booking is not available to link any more.');
+      if (!booking) throw new AppError('bookingUnavailable');
       expense = { ...booking, merchant: booking.merchant ?? merchant, ...(imageId ? { receiptImageId: imageId } : {}) };
     } else {
       const pick = options.categoryId ? undefined : await loadCategorizer(this.d);
@@ -150,7 +151,7 @@ export class ReceiptService implements ReceiptUseCases {
       expense = {
         id: this.d.ids.next(),
         date,
-        description: `Receipt ${merchant}`,
+        description: receiptDescription(merchant),
         merchant,
         amount: money(-Math.abs(totalCents)),
         categoryId: options.categoryId ?? pick!({ description: merchant, merchant }, history),
@@ -195,9 +196,9 @@ export class ReceiptService implements ReceiptUseCases {
 
   async link(ticketExpenseId: string, bookingId: string): Promise<Expense> {
     const ticket = await this.expense(ticketExpenseId);
-    if (isBankExpense(ticket)) throw new Error('This ticket is already linked to a bank booking.');
+    if (isBankExpense(ticket)) throw new AppError('ticketLinked');
     const booking = (await this.freeBookings()).find((b) => b.id === bookingId);
-    if (!booking) throw new Error('That bank booking is not available to link.');
+    if (!booking) throw new AppError('bookingUnavailable');
     const lines = (await this.d.lines.list()).filter((l) => l.expenseId === ticket.id);
     const linked: Expense = {
       ...booking,
@@ -212,14 +213,14 @@ export class ReceiptService implements ReceiptUseCases {
 
   async unlink(bookingId: string): Promise<Expense> {
     const booking = await this.expense(bookingId);
-    if (!isBankExpense(booking)) throw new Error('This ticket is not linked to a bank booking.');
+    if (!isBankExpense(booking)) throw new AppError('ticketNotLinked');
     const lines = (await this.d.lines.list()).filter((l) => l.expenseId === booking.id);
-    if (!lines.length) throw new Error('This booking has no ticket lines.');
+    if (!lines.length) throw new AppError('bookingWithoutLines');
     const merchant = lines[0].merchant;
     const ticket: Expense = {
       id: this.d.ids.next(),
       date: lines[0].date,
-      description: `Receipt ${merchant}`,
+      description: receiptDescription(merchant),
       merchant,
       amount: booking.amount,
       categoryId: booking.categoryId,
@@ -234,7 +235,7 @@ export class ReceiptService implements ReceiptUseCases {
   }
 
   async setTicketDate(expenseId: string, date: string): Promise<void> {
-    if (!isValidIsoDate(date)) throw new Error(`Not a valid date: ${date}`);
+    if (!isValidIsoDate(date)) throw new AppError('dateInvalid', { date });
     const expense = await this.expense(expenseId);
     const lines = (await this.d.lines.list()).filter((l) => l.expenseId === expenseId);
     await this.d.lines.saveMany(lines.map((l) => ({ ...l, date })));
@@ -263,7 +264,7 @@ export class ReceiptService implements ReceiptUseCases {
 
   private async expense(id: string): Promise<Expense> {
     const e = (await this.d.expenses.list()).find((x) => x.id === id);
-    if (!e) throw new Error(`Expense not found: ${id}`);
+    if (!e) throw new AppError('expenseNotFound', { id });
     return e;
   }
 
@@ -277,8 +278,8 @@ export class ReceiptService implements ReceiptUseCases {
   async recategorizeLine(lineId: string, productCategoryId: string): Promise<ReceiptLineRecord> {
     const [all, cats] = await Promise.all([this.d.lines.list(), this.d.productCategories.list()]);
     const found = all.find((l) => l.id === lineId);
-    if (!found) throw new Error(`Receipt line not found: ${lineId}`);
-    if (!cats.some((c) => c.id === productCategoryId)) throw new Error(`Unknown product category: ${productCategoryId}`);
+    if (!found) throw new AppError('receiptLineNotFound', { id: lineId });
+    if (!cats.some((c) => c.id === productCategoryId)) throw new AppError('productCategoryUnknown', { id: productCategoryId });
     const updated = { ...found, productCategoryId };
     await this.d.lines.save(updated);
     await this.learn([updated]);

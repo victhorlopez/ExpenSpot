@@ -5,14 +5,15 @@ import { isBuiltIn, kindOf, UNCATEGORIZED_ID, type Category } from '../../../../
 import { categoryIcon } from '../common/categoryIcons';
 import { categoryColor } from '../common/colors';
 import { useAsync } from '../common/useAsync';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
-import { CategoryForm, KIND_LABEL } from './CategoryForm';
+import { CategoryForm } from './CategoryForm';
 
 const NO_USAGE: CategoryUsage = { expenses: 0, rules: 0, budgets: 0 };
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export const CategoriesPage = () => {
   const { categories, expenses } = useServices();
+  const { t, errorText, categoryLabel } = useI18n();
   const [state, reload] = useAsync(
     async () => {
       const [list, usage] = await Promise.all([expenses.categories(), categories.usage()]);
@@ -33,14 +34,14 @@ export const CategoriesPage = () => {
   return (
     <div className="page">
       <div className="page-head">
-        <PageTitle>Categories</PageTitle>
+        <PageTitle>{t.nav.categories}</PageTitle>
         <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => (showForm ? closeForm() : setAdding(true))}>
-          {showForm ? 'Close' : <><Icon name="add" /> Add category</>}
+          {showForm ? t.common.close : <><Icon name="add" /> {t.categories.add}</>}
         </Button>
       </div>
 
-      {state.status === 'error' && <Banner tone="error">Could not load categories: {state.error.message}</Banner>}
-      {!data && <Card><Text muted>Loading…</Text></Card>}
+      {state.status === 'error' && <Banner tone="error">{t.categories.loadError(errorText(state.error))}</Banner>}
+      {!data && <Card><Text muted>{t.common.loading}</Text></Card>}
 
       {showForm && (
         <CategoryForm
@@ -63,19 +64,19 @@ export const CategoriesPage = () => {
                 key: c.id,
                 icon: categoryIcon(c.id),
                 color: categoryColor(data.list, c.id),
-                title: c.name,
+                title: categoryLabel(c),
                 meta: (
                   <>
-                    {c.id !== UNCATEGORIZED_ID && <span>{KIND_LABEL[kindOf(c)]}</span>}
-                    <span>{plural(used.expenses, 'transaction')}</span>
-                    {used.rules > 0 && <span>{plural(used.rules, 'rule')}</span>}
+                    {c.id !== UNCATEGORIZED_ID && <span>{t.categories.kind[kindOf(c)]}</span>}
+                    <span>{t.categories.transactions(used.expenses)}</span>
+                    {used.rules > 0 && <span>{t.categories.rules(used.rules)}</span>}
                     {c.keywords.length > 0 && <Text lines={1} title={c.keywords.join(', ')}>{c.keywords.join(', ')}</Text>}
                   </>
                 ),
                 actions: c.id !== UNCATEGORIZED_ID && (
                   <>
-                    <IconButton icon="edit" label={`Edit ${c.name}`} onClick={() => { setAdding(false); setEditing(c); window.scrollTo({ top: 0 }); }} />
-                    {!isBuiltIn(c.id) && <IconButton icon="delete" label={`Delete ${c.name}`} onClick={() => setDeleting(c)} />}
+                    <IconButton icon="edit" label={t.categories.edit(categoryLabel(c))} onClick={() => { setAdding(false); setEditing(c); window.scrollTo({ top: 0 }); }} />
+                    {!isBuiltIn(c.id) && <IconButton icon="delete" label={t.categories.delete(categoryLabel(c))} onClick={() => setDeleting(c)} />}
                   </>
                 ),
               };
@@ -115,6 +116,7 @@ const DeleteDialog = ({
   onDeleted: () => void;
 }) => {
   const { categories } = useServices();
+  const { t, errorText, categoryLabel, categoryOptions } = useI18n();
   const [moveTo, setMoveTo] = useState(UNCATEGORIZED_ID);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,28 +128,28 @@ const DeleteDialog = ({
       await categories.remove(category.id, moveTo);
       onDeleted();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
       setBusy(false);
     }
   };
 
   return (
-    <Modal title={`Delete ${category.name}?`} onEscape={() => !busy && onClose()}>
+    <Modal title={t.categories.deleteTitle(categoryLabel(category))} onEscape={() => !busy && onClose()}>
       {(usage.expenses > 0 || usage.rules > 0) && (
         <Select
-          label={`Move ${[usage.expenses && plural(usage.expenses, 'transaction'), usage.rules && !toNone && plural(usage.rules, 'rule')].filter(Boolean).join(' and ') || 'anything using it'} to`}
+          label={t.categories.moveTo(usage.expenses, toNone ? 0 : usage.rules)}
           value={moveTo}
           onChange={setMoveTo}
-          options={others.map((c) => ({ value: c.id, label: c.name }))}
+          options={categoryOptions(others)}
         />
       )}
-      {usage.rules > 0 && toNone && <Text muted>{plural(usage.rules, 'rule')} for this category will be deleted.</Text>}
-      {usage.budgets > 0 && <Text muted>{plural(usage.budgets, 'budget')} for this category will be deleted.</Text>}
-      <Text muted>This cannot be undone.</Text>
+      {usage.rules > 0 && toNone && <Text muted>{t.categories.rulesDeleted(usage.rules)}</Text>}
+      {usage.budgets > 0 && <Text muted>{t.categories.budgetsDeleted(usage.budgets)}</Text>}
+      <Text muted>{t.common.cannotUndo}</Text>
       {error && <Banner tone="error">{error}</Banner>}
       <div className="row end">
-        <Button variant="text" autoFocus disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Delete'}</Button>
+        <Button variant="text" autoFocus disabled={busy} onClick={onClose}>{t.common.cancel}</Button>
+        <Button disabled={busy} onClick={remove}>{busy ? t.common.deleting : t.common.delete}</Button>
       </div>
     </Modal>
   );

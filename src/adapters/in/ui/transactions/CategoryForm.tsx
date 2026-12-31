@@ -1,20 +1,19 @@
 import { Banner, Button, Card, Select, Text, TextField } from '@kit';
 import { useState, type FormEvent } from 'react';
+import { AppError } from '../../../../domain/appError';
 import { isBuiltIn, kindOf, type Category, type CategoryKind } from '../../../../domain/category';
+import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 
-export const KIND_LABEL: Record<CategoryKind, string> = { spend: 'Spending', income: 'Income', transfer: 'Transfer' };
-const KIND_HINT: Record<CategoryKind, string> = {
-  spend: 'Money coming into this category counts as a refund and lowers its spending.',
-  income: 'Counts as income, not as spending.',
-  transfer: 'Money moved between your own accounts: counts as neither spending nor income.',
-};
-const KINDS = (Object.keys(KIND_LABEL) as CategoryKind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
+const KINDS: readonly CategoryKind[] = ['spend', 'income', 'transfer'];
 
 /** Adds a custom category to the user's profile, or changes an existing one. */
 export const CategoryForm = ({ editing, onSaved }: { editing?: Category; onSaved: () => void }) => {
-  const { categories } = useServices();
-  const [name, setName] = useState(editing?.name ?? '');
+  const { categories, expenses } = useServices();
+  const { t, errorText, categoryLabel } = useI18n();
+  /** A built-in category may show a translation of its saved name. */
+  const shownName = editing && categoryLabel(editing);
+  const [name, setName] = useState(shownName ?? '');
   const [keywords, setKeywords] = useState(editing?.keywords.join(', ') ?? '');
   const [kind, setKind] = useState<CategoryKind>(editing ? kindOf(editing) : 'spend');
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +23,12 @@ export const CategoryForm = ({ editing, onSaved }: { editing?: Category; onSaved
     e.preventDefault();
     setBusy(true);
     try {
-      const input = { name, keywords, kind };
+      const typed = name.trim();
+      // Saving other changes must not turn the translation into a name of the user's own.
+      const input = { name: editing && typed === shownName ? editing.name : typed, keywords, kind };
+      // The app compares saved names; also refuse the name another category is shown by.
+      const others = (await expenses.categories()).filter((c) => c.id !== editing?.id);
+      if (others.some((c) => categoryLabel(c).toLowerCase() === typed.toLowerCase())) throw new AppError('categoryNameTaken', { name: typed });
       await (editing ? categories.update(editing.id, input) : categories.add(input));
       if (!editing) {
         setName('');
@@ -33,29 +37,29 @@ export const CategoryForm = ({ editing, onSaved }: { editing?: Category; onSaved
       setError(null);
       onSaved();
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Card title={editing ? `Edit ${editing.name}` : 'New category'}>
+    <Card title={shownName ? t.categories.edit(shownName) : t.categories.new}>
       <form className="form-grid" onSubmit={submit}>
-        <TextField label="Name" placeholder="e.g. Pets" value={name} onChange={(e) => setName(e.target.value)} required width="full" />
+        <TextField label={t.categories.name} placeholder={t.categories.nameExample} value={name} onChange={(e) => setName(e.target.value)} required width="full" />
         <TextField
-          label="Keywords (optional)"
-          placeholder="fressnapf, vet"
+          label={t.categories.keywords}
+          placeholder={t.categories.keywordsExample}
           value={keywords}
           onChange={(e) => setKeywords(e.target.value)}
           width="full"
         />
         {!(editing && isBuiltIn(editing.id)) && (
-          <Select label="Type" value={kind} onChange={(v) => setKind(v as CategoryKind)} options={KINDS} />
+          <Select label={t.categories.type} value={kind} onChange={(v) => setKind(v as CategoryKind)} options={KINDS.map((k) => ({ value: k, label: t.categories.kind[k] }))} />
         )}
-        <Button type="submit" disabled={busy}>{editing ? 'Save' : 'Add category'}</Button>
+        <Button type="submit" disabled={busy}>{editing ? t.common.save : t.categories.add}</Button>
       </form>
-      <Text muted>{KIND_HINT[kind]} Keywords are matched against descriptions to auto-classify new transactions.</Text>
+      <Text muted>{t.categories.kindHint[kind]} {t.categories.keywordsHint}</Text>
       {error && <Banner tone="error">{error}</Banner>}
     </Card>
   );

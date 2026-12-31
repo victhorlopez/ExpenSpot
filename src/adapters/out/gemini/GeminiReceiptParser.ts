@@ -1,6 +1,7 @@
 // Reads a ticket photo with Google's Gemini API (free tier) and returns its lines.
 // The API key never reaches the browser: requests go through a GeminiTransport,
 // which is the Apps Script relay in production and the Vite dev proxy locally.
+import { AppError } from '../../../domain/appError';
 import { ReceiptParserUnavailableError, type ReceiptParser } from '../../../application/ports/out';
 import type { Category } from '../../../domain/category';
 import { money } from '../../../domain/money';
@@ -134,11 +135,11 @@ export class GeminiReceiptParser implements ReceiptParser {
 
   async parse(image: Blob, categories: readonly Pick<Category, 'id' | 'name'>[]): Promise<ParsedReceipt> {
     if (typeof navigator !== 'undefined' && navigator.onLine === false)
-      throw new ReceiptParserUnavailableError('You are offline.');
+      throw new ReceiptParserUnavailableError('offline');
     const small = await this.shrink(image);
     const request = buildGeminiRequest(await toBase64(small), small.type || 'image/jpeg', categories);
 
-    let lastProblem = 'Gemini did not answer.';
+    let lastProblem = new ReceiptParserUnavailableError('geminiSilent');
     // Each model gets two tries; only temporary failures move on to the next attempt.
     for (const model of this.models) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -148,23 +149,26 @@ export class GeminiReceiptParser implements ReceiptParser {
         } catch (e) {
           // fetch() rejects with a TypeError when the network is down; anything else is real.
           if (!(e instanceof TypeError)) throw e;
-          lastProblem = 'Could not reach Gemini.';
+          lastProblem = new ReceiptParserUnavailableError('geminiUnreachable');
           continue;
         }
         if (res.status === 200) return fromGeminiJson(extractText(res.body));
         const message = errorMessage(res.body) ?? `HTTP ${res.status}`;
-        if (!RETRYABLE.has(res.status)) throw new Error(`Gemini refused the request: ${message}`);
-        lastProblem = res.status === 429 ? 'The free Gemini quota is used up for now.' : message;
+        if (!RETRYABLE.has(res.status)) throw new AppError('geminiRefused', { reason: message });
+        lastProblem =
+          res.status === 429
+            ? new ReceiptParserUnavailableError('geminiQuota')
+            : new ReceiptParserUnavailableError('external', { reason: message });
       }
     }
-    throw new ReceiptParserUnavailableError(lastProblem);
+    throw lastProblem;
   }
 }
 
 const extractText = (body: string): string => {
   const json = JSON.parse(body) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('');
-  if (!text) throw new Error('Gemini returned no answer for this photo.');
+  if (!text) throw new AppError('geminiNoAnswer');
   return text;
 };
 
