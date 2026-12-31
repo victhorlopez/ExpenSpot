@@ -210,9 +210,6 @@ export const es: Messages = {
     allHint: 'Pasa cada movimiento que coincida con una regla a la categoría de esa regla, incluso los que clasificaste a mano.',
     updated: (count) => `${n(count, 'movimiento actualizado', 'movimientos actualizados')}.`,
     noChanges: 'No cambiaría nada.',
-    from: 'De',
-    to: 'A',
-    why: 'Motivo',
     apply: (count) => `Aplicar ${n(count, 'cambio')}`,
   },
   categories: {

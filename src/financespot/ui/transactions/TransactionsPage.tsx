@@ -1,4 +1,4 @@
-import { Banner, Button, Card, Chip, FilterButton, Icon, LinkButton, PageTitle, Select, Text, TextField } from '@kit';
+import { Banner, Button, Card, Chip, FilterButton, Icon, IconButton, LinkButton, PageTitle, Select, Text, TextField } from '@kit';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { flowOf, type Expense } from '../../domain/expense';
@@ -13,7 +13,8 @@ import { useServices } from '../ServicesContext';
 import { CategoryForm } from './CategoryForm';
 import { EditExpenseDialog } from './EditExpenseDialog';
 import { ExpenseForm } from './ExpenseForm';
-import { TransactionsTable, type Sort, type SortKey } from './TransactionsTable';
+import { sortExpenses, useExpenseSort } from './expenseSort';
+import { TransactionsTable } from './TransactionsTable';
 
 /** Filter value for transactions without an account. */
 const NO_ACCOUNT = '__none__';
@@ -33,7 +34,7 @@ export const TransactionsPage = () => {
   const [source, setSource] = useState('');
   const [account, setAccount] = useState('');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<Sort>({ key: 'date', desc: true });
+  const [sort, sortBy] = useExpenseSort();
   /** Phones only: the filters are always visible on wider screens. */
   const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -60,18 +61,15 @@ export const TransactionsPage = () => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     const isSpend = (e: Expense) => flowOf(e, data.categories) === 'spend';
-    return data.items
+    const found = data.items
       .filter((e) => contains(p, e.date))
       .filter((e) => !item || (isSpend(e) && labelKey(e.description) === labelKey(item)))
       .filter((e) => !merchant || (isSpend(e) && labelKey(e.merchant ?? '') === labelKey(merchant)))
       .filter((e) => !category || e.categoryId === category)
       .filter((e) => !source || (source === 'bank' ? e.source.startsWith('bank:') : e.source === source))
       .filter((e) => !account || (e.accountId ?? NO_ACCOUNT) === account)
-      .filter((e) => !q || `${e.description} ${storedText(e.description)} ${storedText(e.merchant ?? '')}`.toLowerCase().includes(q))
-      .sort((a, b) => {
-        const d = sort.key === 'date' ? a.date.localeCompare(b.date) : a.amount.cents - b.amount.cents;
-        return sort.desc ? -d : d;
-      });
+      .filter((e) => !q || `${e.description} ${storedText(e.description)} ${storedText(e.merchant ?? '')}`.toLowerCase().includes(q));
+    return sortExpenses(found, sort);
   }, [data, p, item, merchant, category, source, account, search, sort, storedText]);
 
   const setCategory = (c: string) =>
@@ -89,7 +87,6 @@ export const TransactionsPage = () => {
       return q;
     });
   const only = [item, merchant].filter(Boolean).map(storedText).join(' · ');
-  const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }));
   const total = rows.reduce((s, e) => s + e.amount.cents, 0);
   const categories = data?.categories;
   const categoryOptions = useMemo(() => i18n.categoryOptions(categories ?? []), [categories, i18n]);
@@ -110,6 +107,22 @@ export const TransactionsPage = () => {
     (e: Expense) =>
       navigate(`/rules?${new URLSearchParams({ pattern: e.merchant || e.description, ...(e.categoryId !== 'uncategorized' && { category: e.categoryId }) })}`),
     [navigate],
+  );
+  const renderCategory = useCallback(
+    (e: Expense) => (
+      <div className="row">
+        <Select
+          size="sm"
+          aria-label={t.common.categoryOf(storedText(e.description))}
+          value={e.categoryId}
+          options={categoryOptions}
+          onChange={(v) => classify(e.id, v)}
+        />
+        <IconButton icon="wand" label={t.transactions.createRule} onClick={() => createRule(e)} />
+        <IconButton icon="edit" label={t.transactions.editOrDelete} onClick={() => setEditing(e)} />
+      </div>
+    ),
+    [t, storedText, categoryOptions, classify, createRule],
   );
 
   return (
@@ -197,13 +210,10 @@ export const TransactionsPage = () => {
               lines={data.lines}
               accounts={data.accounts}
               categories={data.categories}
-              categoryOptions={categoryOptions}
               productCategories={data.productCategories}
               sort={sort}
               onSort={sortBy}
-              onClassify={classify}
-              onCreateRule={createRule}
-              onEdit={setEditing}
+              renderCategory={renderCategory}
               footer={category ? t.transactions.countIn(rows.length, categoryName(data.categories, category)) : t.transactions.count(rows.length)}
               totalCents={total}
             />

@@ -1,6 +1,6 @@
-import { ExpandableText, Icon, IconBadge, IconButton, LinkButton, type Option, Select, SpacerRow, Table, TBody, Td, TFoot, Th, THead, Tr } from '@kit';
+import { ExpandableText, Icon, IconBadge, LinkButton, SpacerRow, Table, TBody, Td, TFoot, Th, THead, Tr } from '@kit';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Account } from '../../domain/account';
 import type { Category } from '../../domain/category';
 import type { Expense } from '../../domain/expense';
@@ -8,12 +8,7 @@ import type { ReceiptLineRecord } from '../../domain/receipt';
 import { categoryIcon } from '../common/categoryIcons';
 import { categoryColor } from '../common/colors';
 import { useI18n } from '../i18n/useI18n';
-
-export type SortKey = 'date' | 'amount';
-export interface Sort {
-  key: SortKey;
-  desc: boolean;
-}
+import type { Sort, SortKey } from './expenseSort';
 
 /** Descriptions often name the merchant already; only show it on its own when it adds something. */
 const showsMerchant = (e: Expense) =>
@@ -29,21 +24,18 @@ type Props = {
   /** Named in each row when there is more than one. */
   accounts: readonly Account[];
   categories: readonly Category[];
-  categoryOptions: readonly Option[];
   productCategories: readonly Category[];
   sort: Sort;
   onSort: (key: SortKey) => void;
-  /** Keep these three stable between renders: rows are memoised. */
-  onClassify: (expenseId: string, categoryId: string) => void;
-  onCreateRule: (e: Expense) => void;
-  onEdit: (e: Expense) => void;
+  /** What the category column shows. Keep it stable between renders: rows are memoised. */
+  renderCategory: (e: Expense) => ReactNode;
   footer: ReactNode;
   totalCents: number;
 };
 
 /** Only the rows near the visible part of the page are in the DOM; spacer rows stand in for the others. */
 export const TransactionsTable = ({
-  expenses, lines, accounts, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, onEdit, footer, totalCents,
+  expenses, lines, accounts, categories, productCategories, sort, onSort, renderCategory, footer, totalCents,
 }: Props) => {
   const { t, eur } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
@@ -80,6 +72,14 @@ export const TransactionsTable = ({
   useLayoutEffect(() => {
     if (wrapper.current) setTop(Math.round(wrapper.current.getBoundingClientRect().top + window.scrollY));
   });
+  // What is above the table can also change height without this rendering again.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      if (wrapper.current) setTop(Math.round(wrapper.current.getBoundingClientRect().top + window.scrollY));
+    });
+    observer.observe(document.body);
+    return () => observer.disconnect();
+  }, []);
 
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
@@ -121,11 +121,8 @@ export const TransactionsTable = ({
                 accountName={accountNames.get(expense.accountId ?? '')}
                 open={open === expense.id}
                 categories={categories}
-                categoryOptions={categoryOptions}
                 onToggle={setOpen}
-                onClassify={onClassify}
-                onCreateRule={onCreateRule}
-                onEdit={onEdit}
+                renderCategory={renderCategory}
               />
             );
           })}
@@ -145,21 +142,17 @@ export const TransactionsTable = ({
 type Measured = { index: number; rowRef: Ref<HTMLTableRowElement> };
 
 const ExpenseRow = memo(({
-  expense: e, itemCount, accountName, open, categories, categoryOptions, onToggle, onClassify, onCreateRule, onEdit, index, rowRef,
+  expense: e, itemCount, accountName, open, categories, onToggle, renderCategory, index, rowRef,
 }: Measured & {
   expense: Expense;
   itemCount: number;
   accountName?: string;
   open: boolean;
   categories: readonly Category[];
-  categoryOptions: readonly Option[];
   onToggle: (id: string | null) => void;
-  onClassify: Props['onClassify'];
-  onCreateRule: Props['onCreateRule'];
-  onEdit: Props['onEdit'];
+  renderCategory: Props['renderCategory'];
 }) => {
   const { t, eur, storedText } = useI18n();
-  const description = storedText(e.description);
   return (
     <Tr index={index} rowRef={rowRef}>
       <Td muted>{e.date}</Td>
@@ -168,7 +161,7 @@ const ExpenseRow = memo(({
           <IconBadge icon={categoryIcon(e.categoryId)} color={categoryColor(categories, e.categoryId)} />
           <ExpandableText
             lead={showsMerchant(e) ? storedText(e.merchant!) : undefined}
-            text={description}
+            text={storedText(e.description)}
             detail={accountName}
             note={itemCount > 0 ? t.common.items(itemCount) : undefined}
             open={open}
@@ -176,19 +169,7 @@ const ExpenseRow = memo(({
           />
         </div>
       </Td>
-      <Td>
-        <div className="row">
-          <Select
-            size="sm"
-            aria-label={t.common.categoryOf(description)}
-            value={e.categoryId}
-            options={categoryOptions}
-            onChange={(v) => onClassify(e.id, v)}
-          />
-          <IconButton icon="wand" label={t.transactions.createRule} onClick={() => onCreateRule(e)} />
-          <IconButton icon="edit" label={t.transactions.editOrDelete} onClick={() => onEdit(e)} />
-        </div>
-      </Td>
+      <Td>{renderCategory(e)}</Td>
       <Td numeric tone={e.amount.cents < 0 ? 'out' : 'in'}>{eur(e.amount.cents)}</Td>
     </Tr>
   );

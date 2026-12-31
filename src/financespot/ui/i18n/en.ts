@@ -210,9 +210,6 @@ export const en = {
     allHint: 'Moves every transaction a rule matches into that rule’s category, even ones you categorised by hand.',
     updated: (count: number) => `Updated ${n(count, 'transaction')}.`,
     noChanges: 'Nothing would change.',
-    from: 'From',
-    to: 'To',
-    why: 'Why',
     apply: (count: number) => `Apply ${n(count, 'change')}`,
   },
   categories: {

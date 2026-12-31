@@ -210,9 +210,6 @@ export const ca: Messages = {
     allHint: 'Passa cada moviment que coincideixi amb una regla a la categoria d’aquella regla, fins i tot els que vas classificar a mà.',
     updated: (count) => `${n(count, 'moviment actualitzat', 'moviments actualitzats')}.`,
     noChanges: 'No canviaria res.',
-    from: 'De',
-    to: 'A',
-    why: 'Motiu',
     apply: (count) => `Aplica ${n(count, 'canvi')}`,
   },
   categories: {
