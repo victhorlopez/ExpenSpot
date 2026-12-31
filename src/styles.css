@@ -127,6 +127,14 @@ a:not([data-slot]) { color: var(--accent); }
 .tx-filters { display: contents; }
 .tx-filter-toggle { display: none; }
 
+/* Fixed columns: only the visible rows exist, so widths must not depend on their content. */
+@media (min-width: 761px) {
+  .tx-table table { table-layout: fixed; min-width: 44rem; }
+  .tx-table th:nth-child(1) { width: 7rem; }
+  .tx-table th:nth-child(3) { width: 17rem; }
+  .tx-table th:nth-child(4) { width: 8rem; }
+}
+
 /* Transactions: bank texts are cut short until the row is tapped. */
 .desc-toggle { display: block; width: 100%; max-width: 28rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .desc-toggle > span { display: block; }

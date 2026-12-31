@@ -1,12 +1,15 @@
-import { useEffect, useState, type DependencyList } from 'react';
+import { useCallback, useEffect, useState, type DependencyList } from 'react';
 
 export type AsyncState<T> =
   | { status: 'loading'; data?: T }
   | { status: 'error'; error: Error; data?: T }
   | { status: 'ready'; data: T };
 
-/** Runs an async loader whenever deps change; keeps the previous data while reloading. */
-export const useAsync = <T,>(load: () => Promise<T>, deps: DependencyList): [AsyncState<T>, () => void] => {
+/**
+ * Runs an async loader whenever deps change; keeps the previous data while reloading.
+ * Returns the state, a reload function, and one to change the loaded data in place.
+ */
+export const useAsync = <T,>(load: () => Promise<T>, deps: DependencyList): [AsyncState<T>, () => void, (change: (data: T) => T) => void] => {
   const [state, setState] = useState<AsyncState<T>>({ status: 'loading' });
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -21,5 +24,10 @@ export const useAsync = <T,>(load: () => Promise<T>, deps: DependencyList): [Asy
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
-  return [state, () => setTick((t) => t + 1)];
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  const update = useCallback(
+    (change: (data: T) => T) => setState((s) => (s.data === undefined ? s : ({ ...s, data: change(s.data) } as AsyncState<T>))),
+    [],
+  );
+  return [state, reload, update];
 };

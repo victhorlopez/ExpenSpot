@@ -5,7 +5,7 @@
  * file, not the pages.
  */
 import { Funnel } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Alert as ShAlert } from './shadcn/alert';
 import { Badge } from './shadcn/badge';
 import { Button as ShButton } from './shadcn/button';
@@ -244,11 +244,30 @@ export const TBody = ({ children }: { children: ReactNode }) => <TableBody>{chil
 export const TFoot = ({ children }: { children: ReactNode }) => (
   <TableFooter className="bg-transparent font-medium">{children}</TableFooter>
 );
-export const Tr = ({ children, tone }: { children: ReactNode; tone?: 'sub' | 'highlight' }) => (
-  <TableRow className={cn(tone === 'sub' && 'bg-muted/40 text-sm', tone === 'highlight' && 'bg-warning-container/60')}>
+export const Tr = ({
+  children,
+  tone,
+  index,
+  rowRef,
+}: {
+  children: ReactNode;
+  tone?: 'sub' | 'highlight';
+  /** For virtual lists: the row's position and a ref to measure its height. */
+  index?: number;
+  rowRef?: Ref<HTMLTableRowElement>;
+}) => (
+  <TableRow ref={rowRef} data-index={index} className={cn(tone === 'sub' && 'bg-muted/40 text-sm', tone === 'highlight' && 'bg-warning-container/60')}>
     {children}
   </TableRow>
 );
+
+/** Empty space standing in for the rows a virtual list leaves out. */
+export const SpacerRow = ({ height, colSpan }: { height: number; colSpan: number }) =>
+  height > 0 ? (
+    <tr aria-hidden style={{ display: 'table-row', padding: 0 }}>
+      <td colSpan={colSpan} style={{ height, padding: 0 }} />
+    </tr>
+  ) : null;
 
 type CellProps = { children?: ReactNode; numeric?: boolean; muted?: boolean; colSpan?: number; tone?: 'in' | 'out' };
 

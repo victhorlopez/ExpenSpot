@@ -1,10 +1,9 @@
-import { Banner, Button, Card, FilterButton, IconButton, LinkButton, Select, Table, TBody, Td, TextField, TFoot, Th, THead, Tr } from '@kit';
-import { Fragment, useMemo, useState } from 'react';
+import { Banner, Button, Card, FilterButton, Select, TextField } from '@kit';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Expense } from '../../../../domain/expense';
 import { contains } from '../../../../domain/period';
 import { categoryName } from '../common/colors';
-import { eur } from '../common/format';
 import { PeriodPicker } from '../common/PeriodPicker';
 import { useAsync } from '../common/useAsync';
 import { usePeriod } from '../common/usePeriod';
@@ -12,18 +11,14 @@ import { useBankSync } from '../banksync/BankSync';
 import { useServices } from '../ServicesContext';
 import { CategoryForm } from './CategoryForm';
 import { ExpenseForm } from './ExpenseForm';
+import { TransactionsTable, type Sort, type SortKey } from './TransactionsTable';
 
-type SortKey = 'date' | 'amount';
 const SOURCES = [
   { value: '', label: 'All sources' },
   { value: 'manual', label: 'Manual' },
   { value: 'receipt', label: 'Scanned tickets' },
   { value: 'bank', label: 'Bank import' },
 ];
-
-/** Descriptions often name the merchant already; only show it on its own when it adds something. */
-const showsMerchant = (e: Expense) =>
-  !!e.merchant && !e.description.toLowerCase().includes(e.merchant.toLowerCase());
 
 export const TransactionsPage = () => {
   const { expenses, receipts } = useServices();
@@ -34,14 +29,14 @@ export const TransactionsPage = () => {
   const category = params.get('category') ?? '';
   const [source, setSource] = useState('');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true });
-  const [open, setOpen] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort>({ key: 'date', desc: true });
   /** Phones only: the filters are always visible on wider screens. */
   const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const [state, reload] = useAsync(
+  const [state, reload, updateData] = useAsync(
     async () => {
       const [items, categories, lines, productCategories] = await Promise.all([
         expenses.list(),
@@ -77,9 +72,27 @@ export const TransactionsPage = () => {
       return q;
     });
   const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }));
-  const arrow = (key: SortKey) => (sort.key === key ? (sort.desc ? ' ↓' : ' ↑') : '');
   const total = rows.reduce((s, e) => s + e.amount.cents, 0);
-  const categoryOptions = (data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }));
+  const categories = data?.categories;
+  const categoryOptions = useMemo(() => (categories ?? []).map((c) => ({ value: c.id, label: c.name })), [categories]);
+
+  /** Shows the new category at once; writing it to the spreadsheet carries on in the background. */
+  const classify = useCallback(
+    (id: string, categoryId: string) => {
+      setSaveError(null);
+      updateData((d) => ({ ...d, items: d.items.map((e) => (e.id === id ? { ...e, categoryId } : e)) }));
+      expenses.classify(id, categoryId).catch((e: unknown) => {
+        setSaveError((e as Error).message);
+        reload(); // show what the app really holds
+      });
+    },
+    [expenses, reload, updateData],
+  );
+  const createRule = useCallback(
+    (e: Expense) =>
+      navigate(`/rules?${new URLSearchParams({ pattern: e.merchant || e.description, ...(e.categoryId !== 'uncategorized' && { category: e.categoryId }) })}`),
+    [navigate],
+  );
 
   return (
     <div className="page">
@@ -106,7 +119,7 @@ export const TransactionsPage = () => {
           aria-label="Category"
           value={category}
           onChange={setCategory}
-          options={[{ value: '', label: 'All categories' }, ...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+          options={[{ value: '', label: 'All categories' }, ...categoryOptions]}
         />
         <Select aria-label="Source" value={source} onChange={setSource} options={SOURCES} />
         <Button variant="outlined" onClick={() => setShowCategoryForm((v) => !v)}>{showCategoryForm ? 'Close' : '+ Category'}</Button>
@@ -121,6 +134,7 @@ export const TransactionsPage = () => {
       {showForm && data && <ExpenseForm categories={data.categories} onAdded={reload} />}
 
       {state.status === 'error' && <Banner tone="error">Could not load transactions: {state.error.message}</Banner>}
+      {saveError && <Banner tone="error">Could not save the category: {saveError}</Banner>}
       {!data && <Card><span className="muted">Loading…</span></Card>}
 
       {data && (
@@ -128,85 +142,18 @@ export const TransactionsPage = () => {
           {rows.length === 0 ? (
             <span className="muted">No transactions match these filters.</span>
           ) : (
-            <div className="table-scroll tx-table">
-              <Table>
-                <THead>
-                  <Tr>
-                    <Th><LinkButton onClick={() => sortBy('date')}>Date{arrow('date')}</LinkButton></Th>
-                    <Th>Description</Th>
-                    <Th>Category</Th>
-                    <Th numeric><LinkButton onClick={() => sortBy('amount')}>Amount{arrow('amount')}</LinkButton></Th>
-                  </Tr>
-                </THead>
-                <TBody>
-                  {rows.map((e) => {
-                    const lines = data.lines.filter((l) => l.expenseId === e.id);
-                    return (
-                      <Fragment key={e.id}>
-                        <Tr>
-                          <Td>{e.date}</Td>
-                          <Td>
-                            <button
-                              type="button"
-                              className="desc-toggle"
-                              title={e.description}
-                              aria-expanded={open === e.id}
-                              onClick={() => setOpen(open === e.id ? null : e.id)}
-                            >
-                              {showsMerchant(e) && <span className="desc-merchant">{e.merchant}</span>}
-                              <span className="desc-text">{e.description}</span>
-                              {lines.length > 0 && (
-                                <span className="desc-items">{open === e.id ? '▾' : '▸'} {lines.length} items</span>
-                              )}
-                            </button>
-                          </Td>
-                          <Td>
-                            <div className="row">
-                            <Select
-                              size="sm"
-                              aria-label={`Category of ${e.description}`}
-                              value={e.categoryId}
-                              options={categoryOptions}
-                              onChange={async (v) => {
-                                await expenses.classify(e.id, v);
-                                reload();
-                              }}
-                            />
-                            <IconButton
-                              label="Create a rule from this transaction"
-                              onClick={() =>
-                                navigate(`/rules?${new URLSearchParams({ pattern: e.merchant || e.description, ...(e.categoryId !== 'uncategorized' && { category: e.categoryId }) })}`)
-                              }
-                            >
-                              ⚙
-                            </IconButton>
-                            </div>
-                          </Td>
-                          <Td numeric tone={e.amount.cents < 0 ? 'out' : 'in'}>{eur(e.amount.cents)}</Td>
-                        </Tr>
-                        {open === e.id &&
-                          lines.map((l) => (
-                            <Tr key={l.id} tone="sub">
-                              <Td />
-                              <Td><div className="desc-cell">{l.quantity ? `${l.quantity}× ` : ''}{l.description}</div></Td>
-                              <Td muted>{categoryName(data.productCategories, l.productCategoryId)}</Td>
-                              <Td numeric muted>{eur(l.amountCents)}</Td>
-                            </Tr>
-                          ))}
-                      </Fragment>
-                    );
-                  })}
-                </TBody>
-                <TFoot>
-                  <Tr>
-                    <Td colSpan={3}>
-                      {rows.length} transactions{category && ` in ${categoryName(data.categories, category)}`}
-                    </Td>
-                    <Td numeric tone={total < 0 ? 'out' : 'in'}>{eur(total)}</Td>
-                  </Tr>
-                </TFoot>
-              </Table>
-            </div>
+            <TransactionsTable
+              expenses={rows}
+              lines={data.lines}
+              categoryOptions={categoryOptions}
+              productCategories={data.productCategories}
+              sort={sort}
+              onSort={sortBy}
+              onClassify={classify}
+              onCreateRule={createRule}
+              footer={<>{rows.length} transactions{category && ` in ${categoryName(data.categories, category)}`}</>}
+              totalCents={total}
+            />
           )}
         </Card>
       )}
