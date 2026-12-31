@@ -96,6 +96,34 @@ Some banks refuse requests from a browser, and the Gemini key must stay out of t
 through a small script in your own Google account, which forwards requests and stores no
 transactions or photos.
 
+1. Clone your fork, run `npm install`, and then:
+
+   ```sh
+   npm run relay:create
+   ```
+
+   It asks you to sign in, with the **same Google account** you use in the app. Then it creates the
+   script, uploads the code, deploys it and saves its IDs in `.env.local`. On the way it stops
+   twice for things only you can do, with the links: turning on the Apps Script API, and linking
+   the script to your Cloud project. If you stop halfway, run it again to go on.
+2. In your fork, add the deployment ID it shows as the Actions variable `COMDIRECT_SCRIPT_ID`. All
+   the relay's features use it, not only comdirect. Run the deploy workflow again.
+3. In the script's *Project Settings → Script properties*, add what you want to use:
+
+   | Feature | Script properties |
+   | --- | --- |
+   | Receipt scanning | `GEMINI_API_KEY`, see [step 5](#5-turn-on-receipt-scanning-optional) |
+   | comdirect (optional) | `COMDIRECT_CLIENT_ID` and `COMDIRECT_CLIENT_SECRET`, to not type them at each pull |
+   | Other banks | `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY`, see [Enable Banking](#enable-banking) |
+
+4. In the app, sign out and in again to grant the new permission.
+
+Later changes to the relay's code can be deployed for you when you push: see
+[Deploying the relay](#deploying-the-relay).
+
+<details>
+<summary>Creating the relay by hand instead</summary>
+
 1. Create a project at [script.google.com](https://script.google.com) with the **same Google
    account** you use in the app.
 2. Replace the contents of `Code.gs` with [`apps-script/Relay.gs`](apps-script/Relay.gs).
@@ -105,17 +133,11 @@ transactions or photos.
    the one you made for [Google sign-in](#2-google-sign-in), using its **project number**.
 5. *Deploy → New deployment → API Executable*, with access for **only myself**. Copy the
    **deployment ID**.
-6. In your fork, add that ID as the Actions variable `COMDIRECT_SCRIPT_ID`. All the relay's
-   features use it, not only comdirect. Run the deploy workflow again.
-7. In *Project Settings → Script properties*, add what you want to use:
 
-   | Feature | Script properties |
-   | --- | --- |
-   | Receipt scanning | `GEMINI_API_KEY`, see [step 5](#5-turn-on-receipt-scanning-optional) |
-   | comdirect (optional) | `COMDIRECT_CLIENT_ID` and `COMDIRECT_CLIENT_SECRET`, to not type them at each pull |
-   | Other banks | `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY`, see [Enable Banking](#enable-banking) |
+Then go on with point 2 above. To update the relay from your PC later, also put both IDs in
+`.env.local`, as in [Deploying the relay](#deploying-the-relay).
 
-8. In the app, sign out and in again to grant the new permission.
+</details>
 
 **If Google refuses to run the relay**, check that you signed in with the account that owns the
 script, that the script uses the same Cloud project as the client ID, that the Apps Script API is
@@ -207,21 +229,23 @@ check the first pull of each bank against its own app.
 
 ### Deploying the relay
 
-The first deployment is made by hand, as in [step 4](#4-create-the-relay-optional). After that it is updated from your PC;
-no Google login is stored on GitHub. Set up once:
+`npm run relay:create` makes the relay the first time ([step 4](#4-create-the-relay-optional)).
+After that it is updated from your PC; no Google login is stored on GitHub.
 
-1. Turn on the Apps Script API at <https://script.google.com/home/usersettings>.
-2. In `.env.local`, set `APPS_SCRIPT_ID` (Apps Script → *Project Settings* → Script ID),
-   next to the deployment ID in `VITE_COMDIRECT_SCRIPT_ID`.
-3. `npm run relay:deploy`. It opens the browser to sign in, shows what will change on the
-   live script and asks first.
-4. `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone).
+- `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone), which deploys
+  the relay when you push a change to it.
+- `npm run relay:deploy` deploys it at any time. It opens the browser to sign in, shows what will
+  change on the live script and asks first.
+
+If you created the relay by hand, or on another computer, first turn on the Apps Script API at
+<https://script.google.com/home/usersettings>. Then set `APPS_SCRIPT_ID` in `.env.local` (Apps Script →
+*Project Settings* → Script ID), next to the deployment ID in `VITE_COMDIRECT_SCRIPT_ID`.
 
 Every deploy asks you to sign in, only for access to Apps Script projects and deployments.
 The login is kept in a temporary folder, and when the deploy ends, or fails, the access is
 cancelled at Google.
 
-From then on, a push to `main` that changes `apps-script/` deploys the relay first;
+With the hook on, a push to `main` that changes `apps-script/` deploys the relay first;
 other pushes do not ask you to sign in. If
 that fails, or the live script was edited online, nothing is pushed; check it with
 `npm run relay:deploy`, or push anyway with `git push --no-verify`. Git also runs the hook
@@ -295,6 +319,7 @@ npm run dev           # sample data, or your own after signing in
 npm run dev:sheet     # a downloaded copy of your spreadsheet
 npm test
 npm run build         # output in dist/, served at /ExpenSpot/
+npm run relay:create  # make the relay, the first time
 npm run relay:deploy  # update the live relay
 npm run banks:update  # refresh the list of banks
 ```

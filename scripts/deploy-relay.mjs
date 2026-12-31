@@ -1,4 +1,5 @@
 // Deploys apps-script/ to the live relay from this PC. See README "Deploying the relay".
+//   npm run relay:create   the first time: make the script, deploy it and save its ids in .env.local
 //   npm run relay:deploy   test, sign in, show what changes, ask, then deploy
 // .githooks/pre-push runs it too, when a push to main changes apps-script/.
 //
@@ -6,6 +7,7 @@
 // clasp works in a temporary folder, so neither the login nor its files are kept.
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -55,11 +57,11 @@ const killTree = (child) => {
 };
 
 /** Opens the browser to sign in, asking only for SCOPES; gives up after a few minutes. */
-const signIn = (tmp) => {
+const signIn = (tmp, account = 'that owns the relay') => {
   const cwd = claspProject(path.join(tmp, 'login'), 'login');
   // clasp takes the permissions to ask for from the project's manifest.
   writeFileSync(path.join(cwd, 'src', 'appsscript.json'), JSON.stringify({ oauthScopes: SCOPES }));
-  console.log(`\nSign in with the Google account that owns the relay (within ${SIGN_IN_MINUTES} minutes).`);
+  console.log(`\nSign in with the Google account ${account} (within ${SIGN_IN_MINUTES} minutes).`);
   return new Promise((resolve, reject) => {
     const child = spawn(claspCommand('login --use-project-scopes'), {
       cwd,
@@ -100,18 +102,47 @@ const signOut = async (authFile) => {
   }
 };
 
-const readIds = () => {
-  const file = path.join(ROOT, '.env.local');
+const ENV_FILE = path.join(ROOT, '.env.local');
+
+/** The relay's ids in .env.local; undefined for one that is not set. */
+const savedIds = () => {
   // Parsed, not loaded: the other keys in this file must not reach clasp's environment.
-  const env = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {};
+  const env = existsSync(ENV_FILE) ? parseEnv(readFileSync(ENV_FILE, 'utf8')) : {};
   const id = (name) => {
     const value = env[name]?.trim();
-    if (!value) throw new DeployError(`Set ${name} in .env.local first. See README "Deploying the relay".`);
-    // Ids go into a shell command, so accept nothing but id characters.
-    if (!/^[\w-]+$/.test(value)) throw new DeployError(`${name} in .env.local does not look like an id.`);
-    return value;
+    return value ? checkId(value, `${name} in .env.local`) : undefined;
   };
   return { scriptId: id('APPS_SCRIPT_ID'), deploymentId: id('VITE_COMDIRECT_SCRIPT_ID') };
+};
+
+/** Ids go into a shell command, so accept nothing but id characters. */
+const checkId = (value, what) => {
+  if (typeof value !== 'string' || !/^[\w-]+$/.test(value)) throw new DeployError(`${what} does not look like an id.`);
+  return value;
+};
+
+const readIds = () => {
+  const ids = savedIds();
+  if (!ids.scriptId || !ids.deploymentId)
+    throw new DeployError(
+      'Set APPS_SCRIPT_ID and VITE_COMDIRECT_SCRIPT_ID in .env.local first. See README "Deploying the relay".\nNo relay yet? Run: npm run relay:create',
+    );
+  return ids;
+};
+
+/** Sets one value in .env.local and leaves the rest of the file as it is. */
+const saveId = (name, value) => {
+  if (!existsSync(ENV_FILE)) copyFileSync(path.join(ROOT, '.env.example'), ENV_FILE);
+  const text = readFileSync(ENV_FILE, 'utf8');
+  const line = new RegExp(`^${name}=.*$`, 'm');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const set = `${name}=${value}`;
+  writeFileSync(
+    ENV_FILE,
+    line.test(text)
+      ? text.replace(line, (old) => (old.endsWith('\r') ? `${set}\r` : set))
+      : `${text}${text && !text.endsWith('\n') ? eol : ''}${set}${eol}`,
+  );
 };
 
 /** A folder clasp can work in, with the script's files under src/. */
@@ -161,20 +192,105 @@ const differs = (cwd, from, to, { quiet = false } = {}) => {
   return res.status === 1;
 };
 
-const confirm = async (question) => {
+const needTerminal = () => {
   if (!process.stdin.isTTY) throw new DeployError('Run this in a terminal: it asks before changing the live relay.');
+};
+
+/** What the user typed, or undefined after Ctrl+C. */
+const ask = async (question) => {
+  needTerminal();
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const stop = new AbortController();
-  // Ctrl+C means no; ending here instead would skip the sign-out.
+  // Ending here instead would skip the sign-out.
   rl.on('SIGINT', () => stop.abort());
   try {
-    return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `, { signal: stop.signal })).trim());
+    return await rl.question(question, { signal: stop.signal });
   } catch (e) {
-    if (e.name === 'AbortError') return false;
+    if (e.name === 'AbortError') return undefined;
     throw e;
   } finally {
     rl.close();
   }
+};
+
+const confirm = async (question) => /^y(es)?$/i.test(((await ask(`${question} [y/N] `)) ?? '').trim());
+
+/** Runs work(tmp) with a temporary folder for clasp and its login, and always signs out and cleans up. */
+const withClasp = async (work) => {
+  const tmp = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'expenspot-relay-')));
+  const authFile = path.join(tmp, 'login.json');
+  process.env.clasp_config_auth = authFile; // clasp keeps its login here instead of in the user folder
+  // Ctrl+C stops the running command, which then fails; this script goes on to sign out.
+  const ignore = () => {};
+  process.on('SIGINT', ignore);
+  try {
+    await work(tmp);
+  } finally {
+    await signOut(authFile);
+    rmSync(tmp, { recursive: true, force: true });
+    process.off('SIGINT', ignore);
+  }
+};
+
+/**
+ * Makes the relay the first time. Each id is saved as soon as it is known, so that
+ * running this again after stopping halfway goes on with the same script.
+ */
+const create = async () => {
+  needTerminal();
+  const saved = savedIds();
+  if (saved.deploymentId)
+    throw new DeployError('.env.local already has a relay (VITE_COMDIRECT_SCRIPT_ID). To update it, run: npm run relay:deploy');
+  if (saved.scriptId) {
+    console.log(`.env.local already has a script: https://script.google.com/d/${saved.scriptId}/edit`);
+    if (!(await confirm('Replace its code with this repo and deploy it?'))) {
+      console.log('Nothing was changed.');
+      return;
+    }
+  } else {
+    console.log('First turn on the Apps Script API here: https://script.google.com/home/usersettings');
+    if ((await ask('Press Enter when it is on. ')) === undefined) return;
+  }
+
+  await withClasp(async (tmp) => {
+    await signIn(tmp, 'you use in the app');
+
+    let { scriptId } = saved;
+    if (!scriptId) {
+      const cwd = path.join(tmp, 'new');
+      mkdirSync(cwd);
+      const made = JSON.parse(clasp('create-script --title "ExpenSpot relay" --json', { cwd, capture: true }));
+      scriptId = checkId(made.scriptId, 'The new script id');
+      saveId('APPS_SCRIPT_ID', scriptId);
+    }
+
+    const repo = claspProject(path.join(tmp, 'repo'), scriptId);
+    writeScript(path.join(repo, 'src'));
+    clasp('push --force', { cwd: repo });
+
+    console.log(`
+Now link the script to your Google Cloud project, the one with the app's client ID:
+  1. Copy the project number from https://console.cloud.google.com/home/dashboard
+  2. Open https://script.google.com/home/projects/${scriptId}/settings
+  3. Under "Google Cloud Platform (GCP) Project", choose "Change project" and paste the number.
+`);
+    if ((await ask('Press Enter when it is linked. ')) === undefined) {
+      console.log('\nNot deployed yet. To go on, run again: npm run relay:create');
+      return;
+    }
+
+    const made = JSON.parse(clasp('create-deployment --json', { cwd: repo, capture: true }));
+    const deploymentId = checkId(made.deploymentId, 'The new deployment id');
+    saveId('VITE_COMDIRECT_SCRIPT_ID', deploymentId);
+    console.log(`
+Relay created. Both ids are saved in .env.local. What is left:
+  1. On GitHub, Settings > Secrets and variables > Actions > Variables, add
+     COMDIRECT_SCRIPT_ID = ${deploymentId}
+     and run the "Deploy to GitHub Pages" workflow again.
+  2. Add your keys as script properties. See README "Create the relay".
+  3. In the app, sign out and in again.
+`);
+  });
 };
 
 /**
@@ -185,13 +301,7 @@ const confirm = async (question) => {
 const deploy = async (pushed) => {
   const { scriptId, deploymentId } = readIds();
 
-  const tmp = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'expenspot-relay-')));
-  const authFile = path.join(tmp, 'login.json');
-  process.env.clasp_config_auth = authFile; // clasp keeps its login here instead of in the user folder
-  // Ctrl+C stops the running command, which then fails; this script goes on to sign out.
-  const ignore = () => {};
-  process.on('SIGINT', ignore);
-  try {
+  await withClasp(async (tmp) => {
     const live = claspProject(path.join(tmp, 'live'), scriptId);
     const repo = claspProject(path.join(tmp, 'repo'), scriptId);
     writeScript(path.join(repo, 'src'), pushed?.commit);
@@ -231,11 +341,7 @@ const deploy = async (pushed) => {
       throw e;
     }
     console.log('\nRelay deployed. Its id is unchanged, so the app needs no rebuild.');
-  } finally {
-    await signOut(authFile);
-    rmSync(tmp, { recursive: true, force: true });
-    process.off('SIGINT', ignore);
-  }
+  });
 };
 
 /** Git passes one "<local ref> <local sha> <remote ref> <remote sha>" line per pushed ref. */
@@ -262,6 +368,7 @@ const prePush = async () => {
 try {
   const command = process.argv[2];
   if (command === 'pre-push') await prePush();
+  else if (command === 'create') await create();
   else if (command === undefined) {
     run('npm test');
     await deploy();
