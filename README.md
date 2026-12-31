@@ -448,3 +448,7 @@ own API, implement `BankConnector` in `src/financespot/adapters/<bank>/` and reg
 `src/financespot/bootstrap/createExpenseServices.ts`, then offer it in `connectionsOf`
 (`src/financespot/domain/account.ts`). Import, de-duplication, category inheritance and the
 "last pulled" state are handled by `BankImportService`.
+
+## License
+
+[MIT](LICENSE): use, change and share it freely, as long as the copyright notice stays. It comes without warranty.
