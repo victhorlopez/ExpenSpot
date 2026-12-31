@@ -1,6 +1,6 @@
 import {
   Apple, ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Beef, Bell, Candy, Car, ChartPie, CalendarDays, Check, ChevronDown, ChevronLeft,
-  ChevronRight, CircleHelp, Croissant, CupSoda, Dumbbell, Funnel, HeartPulse, House, Menu, Milk, Package, Pencil, PiggyBank, Plus, Receipt, Recycle,
+  ChevronRight, CircleHelp, Croissant, CupSoda, Dumbbell, Funnel, HeartPulse, House, Menu, Milk, Minus, Package, Pencil, PiggyBank, Plus, Receipt, Recycle,
   RefreshCw, Repeat, RotateCcw, RotateCw, ShoppingBag, ShoppingBasket, SprayCan, Tag, Trash2, Utensils, Wallet, WandSparkles, X,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +33,7 @@ const ICONS = {
   meat: Beef,
   menu: Menu,
   milk: Milk,
+  minus: Minus,
   money: Banknote,
   package: Package,
   'piggy-bank': PiggyBank,

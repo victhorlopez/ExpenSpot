@@ -81,4 +81,15 @@ describe('HealthService', () => {
     const saved = await weighIns.list();
     expect(fromRows(toRows(saved)).records).toEqual(saved);
   });
+
+  it('keeps the goal and the diet settings when the other one is saved', async () => {
+    const { svc } = setup();
+    await svc.saveProfile({ heightCm: 172, goalKg: 62 });
+    await svc.saveDiet({ sex: 'male', birthDate: '1995-01-01', target: 'lose' }, 173);
+    await svc.saveProfile({ heightCm: 174, goalKg: 61 });
+    const profile = await svc.profile();
+    expect(profile).toEqual({ id: 'profile', heightCm: 174, goalKg: 61, diet: { sex: 'male', birthDate: '1995-01-01', target: 'lose' } });
+    expect(fromRows(toRows([profile])).records).toEqual([profile]);
+    await expect(svc.saveDiet({ ownKcal: 10 }, 173)).rejects.toThrow('500');
+  });
 });

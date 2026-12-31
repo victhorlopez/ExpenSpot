@@ -1,6 +1,6 @@
 import { InMemoryRecordStore } from '../../shared/adapters/memory/InMemoryRecordStore';
 import type { OpenStore } from '../../shared/bootstrap/stores';
-import type { HealthProfileRepository, RoutineRepository, TrainingLogRepository, WeighInRepository } from '../application/ports/out';
+import type { FoodRepository, HealthProfileRepository, RoutineRepository, TrainingLogRepository, WeighInRepository } from '../application/ports/out';
 import { demoData } from './demoData';
 
 export interface FitStores {
@@ -8,6 +8,7 @@ export interface FitStores {
   trainingLog: TrainingLogRepository;
   weighIns: WeighInRepository;
   healthProfile: HealthProfileRepository;
+  foods: FoodRepository;
 }
 
 /** People's data is saved under these names: never rename them. */
@@ -16,6 +17,7 @@ export const FIT_PLACES = {
   trainingLog: { tab: 'TrainingLog', local: 'training-log' },
   weighIns: { tab: 'Weights', local: 'weights' },
   healthProfile: { tab: 'HealthProfile', local: 'health-profile' },
+  foods: { tab: 'Foods', local: 'foods' },
 } as const;
 
 export const openFitStores = (open: OpenStore): FitStores => ({
@@ -23,14 +25,16 @@ export const openFitStores = (open: OpenStore): FitStores => ({
   trainingLog: open(FIT_PLACES.trainingLog),
   weighIns: open(FIT_PLACES.weighIns),
   healthProfile: open(FIT_PLACES.healthProfile),
+  foods: open(FIT_PLACES.foods),
 });
 
 export const demoFitStores = (): FitStores => {
-  const { routine, trainingLog, weighIns, healthProfile } = demoData(new Date());
+  const { routine, trainingLog, weighIns, healthProfile, foods } = demoData(new Date());
   return {
     routines: new InMemoryRecordStore([routine]),
     trainingLog: new InMemoryRecordStore(trainingLog),
     weighIns: new InMemoryRecordStore(weighIns),
     healthProfile: new InMemoryRecordStore([healthProfile]),
+    foods: new InMemoryRecordStore(foods),
   };
 };

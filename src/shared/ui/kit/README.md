@@ -8,6 +8,7 @@ The whole look of MaxiSpot lives in this folder. Pages say what to show; the kit
 - `AppShell.tsx` – sidebar on wide screens, top bar with a menu on small ones.
 - `AppSwitcher.tsx` – the name of the open app, as a button that lists the others, and `AppLauncher`, the landing page with every app's icon.
 - `data.tsx` – figures and lists: `StatTile`, `BarList`, `ItemList`, `LimitList`, `DisclosureList`, `Tag`, `Meter`, `IconBadge`, `Swatch`.
+- `goals.tsx` – a daily goal and what adds up to it: `GoalRing`, `GoalBar`, `AmountField`, `StickySummary`.
 - `WeekCalendar.tsx` – seven days to choose from, stacked on phones.
 - `SearchSelect.tsx`, `search.ts` – a choice out of a long list, by typing.
 - `charts.tsx` – the only file that uses the chart library (recharts).

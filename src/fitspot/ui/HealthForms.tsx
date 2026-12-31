@@ -4,13 +4,10 @@ import type { WeighInInput, WeighInPreview } from '../application/ports/in';
 import type { HealthProfile, WeighIn } from '../domain/health';
 import { today } from '../../shared/ui/common/today';
 import { useI18n } from './i18n/useI18n';
+import { asText, parse } from './numberText';
 import { useServices } from './ServicesContext';
 
 type Submit = (action: () => Promise<void>) => Promise<void>;
-
-/** Typed with a comma or a point; undefined when empty, NaN when it is no number. */
-const parse = (text: string): number | undefined => (text.trim() ? Number(text.trim().replace(',', '.')) : undefined);
-const asText = (n?: number) => (n === undefined ? '' : String(n));
 
 export const WeighInForm = ({ editing, onSubmit, onCancel }: { editing?: WeighIn; onSubmit: Submit; onCancel: () => void }) => {
   const { health } = useServices();

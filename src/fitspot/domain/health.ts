@@ -1,5 +1,6 @@
 // Health: weigh-ins, typed or from a scale, and what they say together. Pure.
 import { SharedError } from '../../shared/domain/appError';
+import type { DietSettings } from './diet';
 import { FitError } from './fitError';
 
 /** What a body composition scale works out next to the weight. */
@@ -29,6 +30,7 @@ export interface HealthProfile {
   readonly goalKg?: number;
   /** Weigh-ins from Zepp Life that were deleted here, so that they do not come back. */
   readonly removedIds?: readonly string[];
+  readonly diet?: DietSettings;
 }
 
 export const METRICS = ['kg', 'bmi', 'fatPct', 'muscleKg', 'waterPct', 'visceralFat', 'boneKg', 'basalKcal'] as const;

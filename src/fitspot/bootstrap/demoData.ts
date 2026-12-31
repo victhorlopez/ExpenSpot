@@ -1,10 +1,12 @@
 import { rng } from '../../shared/bootstrap/rng';
+import type { Food } from '../domain/diet';
+import { STARTER_FOODS, STARTER_NAMES, type StarterFood } from '../domain/starterFoods';
 import type { HealthProfile, WeighIn } from '../domain/health';
 import { addDays, plannedDay, startWorkout, type Routine, type TrainingSession } from '../domain/training';
 import { templateWorkouts } from '../domain/trainingTemplates';
 
 /** Two months of training and a year of weigh-ins, ending today. Never saved anywhere. */
-export const demoData = (today: Date) => ({ ...demoTraining(isoToday(today)), ...demoHealth(today) });
+export const demoData = (today: Date) => ({ ...demoTraining(isoToday(today)), ...demoHealth(today), foods: demoFoods() });
 
 const isoToday = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
 
@@ -46,5 +48,11 @@ const demoHealth = (today: Date): { weighIns: WeighIn[]; healthProfile: HealthPr
       boneKg: 3.2, visceralFat: Math.round(8 + 3 * (back / 365)), basalKcal: Math.round(370 + 21.6 * kg * (1 - fatPct / 100)),
     });
   }
-  return { weighIns, healthProfile: { id: 'profile', heightCm: 178, goalKg: 75 } };
+  return { weighIns, healthProfile: { id: 'profile', heightCm: 178, goalKg: 75, diet: { sex: 'male', birthDate: '1994-05-20', target: 'lose' } } };
+};
+
+/** A day that comes close to the target. */
+const demoFoods = (): Food[] => {
+  const amounts: Partial<Record<StarterFood, number>> = { chicken: 250, rice: 180, egg: 3, bread: 4, whey: 30, oliveOil: 15, nuts: 20, lentils: 150 };
+  return (Object.keys(STARTER_FOODS) as StarterFood[]).map((k) => ({ id: `demo-${k}`, name: STARTER_NAMES[k], ...STARTER_FOODS[k], amount: amounts[k] ?? 0 }));
 };

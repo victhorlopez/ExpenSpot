@@ -1,4 +1,5 @@
 // Driving ports: FitSpot's use cases offered to the UI.
+import type { DietSettings, Food, Macros } from '../../domain/diet';
 import type { HealthProfile, WeighIn } from '../../domain/health';
 import type { ActiveWorkout, Frequency, Routine, TrainingSession } from '../../domain/training';
 import type { Split } from '../../domain/trainingTemplates';
@@ -66,4 +67,22 @@ export interface HealthUseCases {
   pull(): Promise<number>;
   profile(): Promise<HealthProfile>;
   saveProfile(profile: Pick<HealthProfile, 'heightCm' | 'goalKg'>): Promise<void>;
+  /** The diet settings are kept with the profile, as they share the height. */
+  saveDiet(diet: DietSettings, heightCm: number | undefined): Promise<void>;
+}
+
+/** Without an id it is a new one. */
+export type FoodInput = Omit<Food, 'id'> & { readonly id?: string };
+
+/** FitSpot's diet: the foods of a day. The calories to reach are worked out from the health profile. */
+export interface DietUseCases {
+  /** Those that are eaten first, then by name. */
+  foods(): Promise<Food[]>;
+  saveFood(food: FoodInput): Promise<void>;
+  addFoods(foods: readonly FoodInput[]): Promise<void>;
+  setAmount(id: string, amount: number): Promise<void>;
+  removeFood(id: string): Promise<void>;
+  /** Macros eaten without a food in the list. */
+  extra(): Promise<Macros>;
+  saveExtra(extra: Macros): Promise<void>;
 }

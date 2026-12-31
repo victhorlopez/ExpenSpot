@@ -1,5 +1,6 @@
 // Driven ports: interfaces FitSpot needs; adapters implement them.
 import type { RecordStore } from '../../../shared/application/ports';
+import type { Food } from '../../domain/diet';
 import type { HealthProfile, WeighIn } from '../../domain/health';
 import type { ActiveWorkout, Routine, TrainingSession } from '../../domain/training';
 
@@ -8,6 +9,8 @@ export type TrainingLogRepository = RecordStore<TrainingSession>;
 
 export type WeighInRepository = RecordStore<WeighIn>;
 export type HealthProfileRepository = RecordStore<HealthProfile>;
+
+export type FoodRepository = RecordStore<Food>;
 
 /** Reads weigh-ins from the text of a file another app exported. */
 export interface WeighInFileReader {

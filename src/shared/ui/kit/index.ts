@@ -6,6 +6,7 @@ export * from './AppSwitcher';
 export * from './charts';
 export * from './components';
 export * from './data';
+export * from './goals';
 export { Icon, type IconName } from './Icon';
 export * from './MonthRangePicker';
 export * from './SearchSelect';

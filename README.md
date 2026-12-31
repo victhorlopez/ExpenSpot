@@ -1,8 +1,7 @@
 # MaxiSpot
 
 Personal apps that run in your browser and keep your data in a spreadsheet in your own Google Drive:
-**FinanceSpot** tracks your expenses, and **FitSpot**, still being built, is for training, weight and diet.
-FitSpot has training and weight so far.
+**FinanceSpot** tracks your expenses, and **FitSpot** is for training, weight and diet.
 MaxiSpot opens on a page with an icon for each; the button with the app's name, at the top of the
 menu, changes between them. The spreadsheet is still
 called ExpenSpot, FinanceSpot's first name.
@@ -49,6 +48,9 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 - **Health:** your weight over a month, three months, a year or all of it, how fast it changes, and how far
   your goal is. With a body composition scale, also body fat, muscle, water and more. Weights are typed in, or
   imported from Zepp Life's own data export (the CSV file in its `BODY` folder), or pulled from [Zepp Life](#zepp-life) with a button; only new ones are added.
+- **Diet:** calories and macros a day to lose, maintain or gain weight, worked out from your latest weight, height, age,
+  sex and activity (Mifflin-St Jeor times an activity factor, suggested from your routine), or from your own numbers.
+  Add the foods you eat from your own list, change the amounts, and see at once what is left to reach the target.
 - **Offline:** once you have opened the app signed in on a device, FitSpot works there without a connection.
   Changes wait on the device and go to your spreadsheet the next time you are online and signed in. If the
   same thing was changed in two places, the one sent last stays. Signing out removes the copy from the
@@ -418,7 +420,7 @@ in memory and are gone on reload. Download the file again to get newer data.
 ```
 src/
   financespot/ Expenses, banks, tickets and budgets
-  fitspot/     Training and health
+  fitspot/     Training, health and diet
   shared/      What both apps use: the UI kit, Google sign-in and Sheets, stores, languages
   maxispot/    What joins them into one site: main.tsx, app switcher, account, container
 ```

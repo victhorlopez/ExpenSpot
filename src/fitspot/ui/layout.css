@@ -9,6 +9,20 @@
 .exercise-edit { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.35rem 0.75rem; align-items: end; }
 .exercise-edit > .row { grid-column: 1 / -1; }
 
+/* Diet: what is eaten first; the target beside it on wide screens and below it on others. */
+.diet { display: grid; gap: 1.25rem; align-items: start; }
+.diet > *, .diet-main > * { min-width: 0; }
+.diet-main { display: grid; gap: 1.25rem; }
+.diet-goals { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; }
+.diet-macros { flex: 1 1 17rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.diet-foods { display: grid; gap: 0.75rem; }
+.diet-extra { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.diet-extra input { width: 100%; }
+.food-pick { max-height: 50dvh; overflow-y: auto; }
+@media (min-width: 1150px) {
+  .diet { grid-template-columns: minmax(0, 1fr) 21rem; }
+}
+
 @media (max-width: 767.98px) {
   .set-form { grid-template-columns: 1fr 1fr; }
   .set-form > :last-child { grid-column: 1 / -1; }

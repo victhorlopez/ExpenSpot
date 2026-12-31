@@ -6,8 +6,9 @@ import { LocalActiveWorkoutStore } from '../adapters/local/LocalActiveWorkoutSto
 import { InMemoryActiveWorkoutStore } from '../adapters/memory/InMemoryActiveWorkoutStore';
 import { zeppApi, zeppViaAppsScript } from '../adapters/zepp/ZeppApi';
 import { zeppCsv } from '../adapters/zepp/zeppCsv';
-import type { HealthUseCases, TrainingUseCases } from '../application/ports/in';
+import type { DietUseCases, HealthUseCases, TrainingUseCases } from '../application/ports/in';
 import type { ActiveWorkoutStore } from '../application/ports/out';
+import { DietService } from '../application/services/DietService';
 import { HealthService } from '../application/services/HealthService';
 import { TrainingService } from '../application/services/TrainingService';
 import type { FitStores } from './stores';
@@ -15,6 +16,7 @@ import type { FitStores } from './stores';
 export interface FitServices {
   training: TrainingUseCases;
   health: HealthUseCases;
+  diet: DietUseCases;
   /** Changes that wait on this device. */
   fitSync: SyncedStore;
   /** True when FitSpot works from this device's copy, without the spreadsheet. */
@@ -27,7 +29,13 @@ const deviceKeys = (owner: string) => ({
   trainingLog: `expenspot:fit:${owner}:log`,
   weighIns: `expenspot:fit:${owner}:weights`,
   healthProfile: `expenspot:fit:${owner}:profile`,
+  foods: `expenspot:fit:${owner}:foods`,
 });
+/** A device that was last signed in before there were foods has no copy of them, and still works offline. */
+const hasFitCopy = (owner: string): boolean => {
+  const { foods: _foods, ...needed } = deviceKeys(owner);
+  return Object.values(needed).every((key) => hasDeviceCopy(key));
+};
 const activeKey = (owner: string) => `expenspot:fit:${owner}:active`;
 
 /** Signing out leaves nothing behind, except what is unfinished or never reached the spreadsheet. */
@@ -59,8 +67,9 @@ export const createFitServices = ({
   const services = (s: FitStores, active: ActiveWorkoutStore) => ({
     training: new TrainingService({ routines: s.routines, log: s.trainingLog, active }),
     health: new HealthService({ weighIns: s.weighIns, profiles: s.healthProfile, file: zeppCsv, scale, ids }),
+    diet: new DietService({ foods: s.foods, ids }),
   });
-  if (owner && (google || Object.values(deviceKeys(owner)).every((key) => hasDeviceCopy(key)))) {
+  if (owner && (google || hasFitCopy(owner))) {
     const keys = deviceKeys(owner);
     const sheet = google ? stores : undefined;
     const copies = {
@@ -68,6 +77,7 @@ export const createFitServices = ({
       trainingLog: new DeviceCopyStore(keys.trainingLog, sheet?.trainingLog),
       weighIns: new DeviceCopyStore(keys.weighIns, sheet?.weighIns),
       healthProfile: new DeviceCopyStore(keys.healthProfile, sheet?.healthProfile),
+      foods: new DeviceCopyStore(keys.foods, sheet?.foods),
     };
     const all: SyncedStore[] = Object.values(copies);
     const fitSync: SyncedStore = {
