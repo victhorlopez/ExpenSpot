@@ -1,0 +1,4 @@
+#!/bin/sh
+# Pushing changes to apps-script/ on main deploys the relay first.
+# Skip it once with: git push --no-verify
+exec node scripts/deploy-relay.mjs pre-push

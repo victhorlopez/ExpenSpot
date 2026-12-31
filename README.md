@@ -102,6 +102,23 @@ Optionally, store your comdirect API `client_id` and `client_secret` in the rela
 relay fills them in. Your Zugangsnummer and PIN are always typed per pull and never
 stored, and every login still needs a TAN.
 
+### Deploying the relay
+
+The first deployment is made by hand, as above. After that it is updated from your PC;
+no Google login is stored on GitHub. Set up once:
+
+1. Turn on the Apps Script API at <https://script.google.com/home/usersettings>.
+2. In `.env.local`, set `APPS_SCRIPT_ID` (Apps Script → *Project Settings* → Script ID),
+   next to the deployment ID in `VITE_COMDIRECT_SCRIPT_ID`.
+3. `npm run relay:login`. The login is kept in your user folder; `npm run relay:logout` removes it.
+4. `npm run relay:deploy`. It shows what will change on the live script and asks first.
+5. `git config core.hooksPath .githooks` turns on the pre-push hook (once per clone).
+
+From then on, a push to `main` that changes `apps-script/` deploys the relay first. If
+that fails, or the live script was edited online, nothing is pushed; check it with
+`npm run relay:deploy`, or push anyway with `git push --no-verify`. Git also runs the hook
+for `git push --dry-run`, so that deploys too. Script properties are never touched.
+
 ## Ticket scanning (Gemini)
 
 Ticket photos are read by Google's Gemini API (free tier, `gemini-3.5-flash-lite`,
@@ -113,7 +130,7 @@ the app asks for consent before the first scan.
 The API key is never in the browser bundle:
 
 - **Production:** the same Apps Script relay calls Gemini. In the script editor,
-  *Project Settings → Script properties*, add `GEMINI_API_KEY`, then redeploy.
+  *Project Settings → Script properties*, add `GEMINI_API_KEY`.
   Scanning needs Google sign-in.
 - **Local dev:** put `GEMINI_API_KEY=...` (no `VITE_` prefix) in `.env.local`;
   `npm run dev` proxies `/gemini-dev` to Gemini and adds the key server-side.
