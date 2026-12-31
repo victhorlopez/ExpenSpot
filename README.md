@@ -1,18 +1,22 @@
 # MaxiSpot
 
-Personal apps that run in your browser and keep your data in a spreadsheet in your own Google Drive:
-**FinanceSpot** tracks your expenses, and **FitSpot** is for training, weight and diet.
-MaxiSpot opens on a page with an icon for each; the button with the app's name, at the top of the
-menu, changes between them. The spreadsheet is still
-called ExpenSpot, FinanceSpot's first name.
+A place for personal apps. They run in your browser and keep your data in a spreadsheet in your own
+Google Drive. There are two so far:
+
+- **[FinanceSpot](#financespot-features):** your expenses, bank accounts, budgets and receipts.
+- **[FitSpot](#fitspot-features):** your training, weight and diet.
+
+![MaxiSpot's start page, with an icon for FinanceSpot and one for FitSpot](docs/images/home.png)
+
+MaxiSpot opens on this page; the button with the app's name, at the top of the menu, changes between them.
 
 There is no server: you fork it, connect your own Google project, and GitHub Pages hosts it for free.
-
-![Overview with spending, income, budgets and charts](docs/images/overview.png)
 
 <sub>All screenshots show the app's built-in sample data.</sub>
 
 ## FinanceSpot features
+
+![Overview with spending, income, budgets and charts](docs/images/overview.png)
 
 - **Overview:** spending, income and what you saved, for a month or any range of months, with
   charts, top merchants and the change from the previous period.
@@ -28,6 +32,8 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
   before you reach them.
 - **Accounts:** bank accounts and cash. Transfers between your own accounts are not spending, and
   refunds lower it.
+- **Investments:** only an empty page for now; what it will show is still to be decided. Money you put into
+  savings or investments already has its own category, which does not count as spending.
 - **Phone and desktop**, in English, Catalan and Spanish.
 
 | Transactions | Shopping |
@@ -56,7 +62,13 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
   same thing was changed in two places, the one sent last stays. Signing out removes the copy from the
   device, except an unfinished workout and changes not sent yet.
 
-### Where your data goes
+| Training | Routine |
+| --- | --- |
+| ![The week's workouts and today's exercises](docs/images/fit-training.png) | ![Editing the workouts and rest days of a routine](docs/images/fit-routine.png) |
+| **Health** | **Diet** |
+| ![Weight over three months and the goal](docs/images/fit-health.png) | ![Calories and macros left today, and the foods eaten](docs/images/fit-diet.png) |
+
+## Where your data goes
 
 - **Your spreadsheet:** the app can only see Drive files it created itself, not the rest of your Drive.
 - **Bank logins:** never saved. comdirect's are asked for at each pull; with Enable Banking you log
@@ -122,7 +134,8 @@ count towards your Cloud project's limits, which are free and enough for a few p
 3. Open your app and sign in. Google may warn that the app is not verified: it is your own
    project, so continue.
 
-The first sign-in creates a spreadsheet called `ExpenSpot` in your Drive. Google sign-ins last
+The first sign-in creates a spreadsheet called `ExpenSpot` (FinanceSpot's first name) in your Drive,
+which both apps use. Google sign-ins last
 about an hour; after that the app asks you to reconnect.
 
 ### 4. Create the relay (optional)
