@@ -104,7 +104,7 @@ const isoToday = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d
 /** Push/Pull/Legs, three days on and one off, done up to yesterday. */
 const demoTraining = (today: string): { routine: Routine; trainingLog: TrainingSession[] } => {
   const routine: Routine = {
-    id: 'routine', startDate: addDays(today, -17), trainDays: 3, restDays: 1, extraRestDates: [],
+    id: 'routine', startDate: addDays(today, -57), trainDays: 3, restDays: 1, extraRestDates: [], skippedDates: [],
     workouts: templateWorkouts('ppl-ab').map((w) => ({ ...w, exercises: w.exercises.map((e, i) => ({ ...e, weight: String(50 - i * 5) })) })),
   };
   const trainingLog: TrainingSession[] = [];
@@ -112,7 +112,13 @@ const demoTraining = (today: string): { routine: Routine; trainingLog: TrainingS
     const day = plannedDay(routine, date);
     if (day.kind !== 'workout') continue;
     const { workoutId, workoutName, exercises } = startWorkout(day.workout, date, trainingLog);
-    trainingLog.push({ id: date, date, workoutId, workoutName, exercises: exercises.map(({ name, weight }) => ({ name, weight, reps: ['10', '9', '8'] })) });
+    // More reps one time, more weight the next.
+    const times = trainingLog.filter((s) => s.workoutId === workoutId).length;
+    const heavier = times > 0 && times % 2 === 0;
+    trainingLog.push({
+      id: date, date, workoutId, workoutName,
+      exercises: exercises.map(({ name, weight }) => ({ name, weight: String(Number(weight) + (heavier ? 2.5 : 0)), reps: times % 2 ? ['10', '10', '9'] : ['10', '8', '7'] })),
+    });
   }
   return { routine, trainingLog };
 };

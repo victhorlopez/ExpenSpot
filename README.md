@@ -40,8 +40,11 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 
 - **Routine:** start from a split (Push/Pull/Legs, Upper/Lower, Full body or your own) and choose how often to
   rest. Rest days only go in between the workouts, so the routine is not tied to weekdays. Everything can be edited.
-- **Weekly calendar:** what to train each day. If you rest on a training day, the workouts after it move by one day.
+- **Weekly calendar:** what to train each day. On a training day you can rest and
+  move the routine by a day, or skip the workout and leave the other days as they are. If you missed one, the app
+  asks whether to do it today or skip it.
 - **Doing a workout:** one weight per exercise and a button for each set, next to what you did last time.
+- **Progress:** a small chart in Training of how the weight of an exercise goes from day to day; choose which one.
 - **Health:** your weight over a month, three months, a year or all of it, how fast it changes, and how far
   your goal is. With a body composition scale, also body fat, muscle, water and more. Weights are typed in, or
   imported from Zepp Life's own data export (the CSV file in its `BODY` folder); importing again adds only new ones.

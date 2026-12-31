@@ -1,4 +1,4 @@
-import { cleanRoutine, plannedDay, startWorkout, type ActiveWorkout, type Routine, type TrainingSession, type Workout } from '../../domain/training';
+import { addDays, cleanRoutine, plannedDay, startWorkout, type ActiveWorkout, type Routine, type TrainingSession, type Workout } from '../../domain/training';
 import { templateWorkouts } from '../../domain/trainingTemplates';
 import type { NewRoutineInput, TrainingUseCases } from '../ports/in';
 import type { ActiveWorkoutStore, RoutineRepository, TrainingLogRepository } from '../ports/out';
@@ -15,18 +15,18 @@ export class TrainingService implements TrainingUseCases {
 
   async routine(): Promise<Routine | undefined> {
     const saved = (await this.d.routines.list()).find((r) => r.id === ROUTINE_ID);
-    return saved && { ...saved, workouts: list(saved.workouts), extraRestDates: list(saved.extraRestDates) };
+    return saved && { ...saved, workouts: list(saved.workouts), extraRestDates: list(saved.extraRestDates), skippedDates: list(saved.skippedDates) };
   }
 
   async create({ split, ...rest }: NewRoutineInput): Promise<Routine> {
-    return this.store({ ...rest, id: ROUTINE_ID, workouts: templateWorkouts(split), extraRestDates: [] });
+    return this.store({ ...rest, id: ROUTINE_ID, workouts: templateWorkouts(split), extraRestDates: [], skippedDates: [] });
   }
 
   async save(routine: Routine): Promise<Routine> {
     const before = await this.routine();
-    // With another start the days moved by hand no longer mean anything.
+    // With another start the days changed by hand no longer mean anything.
     const restarted = before?.startDate !== routine.startDate;
-    return this.store({ ...routine, id: ROUTINE_ID, extraRestDates: restarted ? [] : routine.extraRestDates });
+    return this.store({ ...routine, id: ROUTINE_ID, ...(restarted && { extraRestDates: [], skippedDates: [] }) });
   }
 
   async remove(): Promise<void> {
@@ -38,7 +38,24 @@ export class TrainingService implements TrainingUseCases {
     if (!routine) return;
     const others = routine.extraRestDates.filter((d) => d !== date);
     if (rest && plannedDay(routine, date).kind !== 'workout') return;
-    await this.store({ ...routine, extraRestDates: rest ? [...others, date].sort() : others });
+    // Later days get another workout, so skipping them is a new decision.
+    const skippedDates = routine.skippedDates.filter((d) => d < date);
+    await this.store({ ...routine, extraRestDates: rest ? [...others, date].sort() : others, skippedDates });
+  }
+
+  async setSkipped(dates: readonly string[], skipped: boolean): Promise<void> {
+    const routine = await this.routine();
+    if (!routine) return;
+    const others = routine.skippedDates.filter((d) => !dates.includes(d));
+    await this.store({ ...routine, skippedDates: skipped ? [...others, ...dates].sort() : others });
+  }
+
+  async moveWorkout(from: string, to: string): Promise<void> {
+    const routine = await this.routine();
+    if (!routine || plannedDay(routine, from).kind !== 'workout') return;
+    const rest = new Set(routine.extraRestDates);
+    for (let date = from; date < to; date = addDays(date, 1)) rest.add(date);
+    await this.store({ ...routine, extraRestDates: [...rest].sort(), skippedDates: routine.skippedDates.filter((d) => d < from) });
   }
 
   async sessions(): Promise<TrainingSession[]> {

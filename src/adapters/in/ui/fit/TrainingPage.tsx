@@ -1,11 +1,12 @@
 import { Banner, Button, Card, Icon, IconButton, ItemList, PageTitle, seriesColor, Text, WeekCalendar } from '@kit';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { addDays, exerciseKeys, lastTime, plannedDay, weekOf, type Routine, type TrainingSession } from '../../../../domain/training';
+import { addDays, exerciseKeys, lastTime, missedWorkouts, plannedDay, weekOf, type Routine, type TrainingSession } from '../../../../domain/training';
 import { today as getToday } from '../common/today';
 import { useI18n } from '../i18n/I18nContext';
 import { useServices } from '../ServicesContext';
 import { ConfirmModal } from './ConfirmModal';
+import { ExerciseProgress } from './ExerciseProgress';
 import { RoutineSetup } from './RoutineSetup';
 import { setsText } from './sets';
 import { useTraining } from './useTraining';
@@ -40,6 +41,10 @@ export const TrainingPage = () => {
   const { routine, sessions = [], active } = data ?? {};
   // At the top of the page: on a phone the day itself is below the whole week.
   const startable = routine && !active && !sessions.some((s) => s.date === today) && plannedDay(routine, today).kind === 'workout';
+  const missed = routine && !active ? missedWorkouts(routine, sessions, today) : [];
+  const chosenPlan = routine && plannedDay(routine, chosen);
+  const chosenExercises =
+    sessions.find((s) => s.date === chosen)?.exercises ?? (chosenPlan && 'workout' in chosenPlan ? chosenPlan.workout.exercises : []);
   const empty = data && !routine && !sessions.length;
 
   return (
@@ -60,6 +65,13 @@ export const TrainingPage = () => {
         <Banner>
           <span>{t.fit.otherOpen(active.workoutName, dayLabel(active.date))}</span>
           <Button asChild size="sm"><Link to="/fit/workout">{t.fit.goOn}</Link></Button>
+        </Banner>
+      )}
+      {missed.length > 0 && (
+        <Banner>
+          <span>{t.fit.missed(missed.map((m) => `${m.workout.name} (${weekdayLabel(m.date)})`).join(', '))} {t.fit.doTodayHint}</span>
+          <Button size="sm" onClick={() => run(async () => { await training.moveWorkout(missed[0].date, today); setChosen(today); })}>{t.fit.doToday(missed[0].workout.name)}</Button>
+          <Button size="sm" variant="outlined" onClick={() => run(() => training.setSkipped(missed.map((m) => m.date), true))}>{t.fit.skipMissed}</Button>
         </Banner>
       )}
       {!data && state.status === 'loading' && <Card><Text muted>{t.common.loading}</Text></Card>}
@@ -84,7 +96,7 @@ export const TrainingPage = () => {
                 id: date,
                 weekday: weekdayLabel(date),
                 date: dayLabel(date),
-                title: session?.workoutName ?? (plan.kind === 'workout' ? plan.workout.name : plan.kind === 'rest' ? t.fit.rest : '–'),
+                title: session?.workoutName ?? (plan.kind === 'workout' ? plan.workout.name : plan.kind === 'skipped' ? `${plan.workout.name} · ${t.fit.skipped}` : plan.kind === 'rest' ? t.fit.rest : '–'),
                 today: date === today,
                 quiet: !session && plan.kind !== 'workout',
                 done: session && t.fit.done,
@@ -100,8 +112,10 @@ export const TrainingPage = () => {
             canStart={!active}
             onOpen={() => open(chosen)}
             onRest={(rest) => run(() => training.setExtraRest(chosen, rest))}
+            onSkip={(skipped) => run(() => training.setSkipped([chosen], skipped))}
             onRemove={() => run(() => training.removeSession(chosen))}
           />
+          <ExerciseProgress routine={routine} sessions={sessions} suggested={chosenExercises.map((e) => e.name)} />
         </>
       )}
     </div>
@@ -116,6 +130,7 @@ const DayCard = ({
   canStart,
   onOpen,
   onRest,
+  onSkip,
   onRemove,
 }: {
   date: string;
@@ -126,6 +141,7 @@ const DayCard = ({
   canStart: boolean;
   onOpen: () => void;
   onRest: (rest: boolean) => void;
+  onSkip: (skipped: boolean) => void;
   onRemove: () => void;
 }) => {
   const { t, fullDayLabel, dayLabel } = useI18n();
@@ -171,6 +187,14 @@ const DayCard = ({
       </Card>
     );
 
+  if (plan.kind === 'skipped')
+    return (
+      <Card title={`${day} · ${plan.workout.name}`}>
+        <Text muted>{t.fit.skippedText}</Text>
+        <div className="row"><Button variant="outlined" onClick={() => onSkip(false)}>{t.fit.undoSkip}</Button></div>
+      </Card>
+    );
+
   const { workout } = plan;
   const last = lastTime(sessions, workout.id, date);
   const keys = exerciseKeys(workout.exercises);
@@ -178,7 +202,8 @@ const DayCard = ({
     <Card title={`${day} · ${workout.name}`}>
       <div className="row">
         {date < today && canStart && <Button onClick={onOpen}><Icon name="edit" /> {t.fit.startPast}</Button>}
-        <Button variant="text" onClick={() => onRest(true)}>{t.fit.restInstead}</Button>
+        <Button variant="outlined" onClick={() => onRest(true)}>{t.fit.restInstead}</Button>
+        <Button variant="outlined" onClick={() => onSkip(true)}>{t.fit.skip}</Button>
       </div>
       <ItemList
         items={workout.exercises.map((e, i) => {

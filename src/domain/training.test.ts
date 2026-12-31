@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, cleanRoutine, cycleOf, isDate, lastTime, plannedDay, plannedSets, startWorkout, weekOf, workoutsPerWeek, type PlannedDay, type Routine, type TrainingSession } from './training';
+import { addDays, cleanRoutine, cycleOf, isDate, lastTime, missedWorkouts, plannedDay, plannedSets, startWorkout, weekOf, workoutsPerWeek, type PlannedDay, type Routine, type TrainingSession } from './training';
 import { SPLITS, templateWorkouts, type Split } from './trainingTemplates';
 
 const routine = (split: Split, trainDays: number, restDays: number, extra: Partial<Routine> = {}): Routine => ({
-  id: 'routine', startDate: '2026-12-30', trainDays, restDays, workouts: templateWorkouts(split), extraRestDates: [], ...extra,
+  id: 'routine', startDate: '2026-12-30', trainDays, restDays, workouts: templateWorkouts(split), extraRestDates: [], skippedDates: [], ...extra,
 });
 const show = (d: PlannedDay) => (d.kind === 'workout' ? d.workout.name : d.kind === 'none' ? '-' : 'rest');
 const days = (r: Routine, n: number, from = r.startDate) => Array.from({ length: n }, (_, i) => show(plannedDay(r, addDays(from, i))));
@@ -31,6 +31,23 @@ describe('training calendar', () => {
     const r = routine('ppl', 3, 1, { extraRestDates: ['2026-12-31'] });
     expect(days(r, 6)).toEqual(['Pull', 'rest', 'Push', 'Legs', 'rest', 'Pull']);
     expect(plannedDay(r, '2026-12-31')).toEqual({ kind: 'rest', extra: true });
+  });
+
+  it('leaves a skipped workout out without moving anything', () => {
+    const r = routine('ppl', 3, 1, { skippedDates: ['2026-12-31'] });
+    expect(plannedDay(r, '2026-12-31')).toMatchObject({ kind: 'skipped', workout: { name: 'Push' } });
+    expect(days(r, 3, '2027-01-01')).toEqual(['Legs', 'rest', 'Pull']);
+  });
+
+  it('finds what was missed since the last workout done', () => {
+    const r = routine('ppl', 3, 1); // Pull 30, Push 31, Legs 1, rest 2, Pull 3
+    const done = (date: string) => ({ id: date, date, workoutId: 'w1', workoutName: 'x', exercises: [] });
+    const missed = (sessions: TrainingSession[], today: string, x = r) => missedWorkouts(x, sessions, today).map((m) => m.workout.name);
+    expect(missed([done('2026-12-30')], '2027-01-03')).toEqual(['Push', 'Legs']);
+    expect(missed([done('2026-12-30')], '2027-01-03', { ...r, skippedDates: ['2026-12-31'] })).toEqual(['Legs']);
+    expect(missed([done('2026-12-30'), done('2027-01-01')], '2027-01-02')).toEqual([]);
+    expect(missed([done('2027-01-03')], '2027-01-03')).toEqual([]);
+    expect(missed([], '2026-12-30')).toEqual([]);
   });
 
   it('is empty before the start, and weeks start on Monday, across years and clock changes', () => {

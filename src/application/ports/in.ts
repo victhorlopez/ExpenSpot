@@ -300,6 +300,10 @@ export interface TrainingUseCases {
   remove(): Promise<void>;
   /** Rests on a training day, moving the rest of the routine by one day, or undoes that. */
   setExtraRest(date: string, rest: boolean): Promise<void>;
+  /** Leaves the workouts of these days out, or takes that back. The other days stay as they are. */
+  setSkipped(dates: readonly string[], skipped: boolean): Promise<void>;
+  /** Does a missed workout on a later day; everything after it moves along. */
+  moveWorkout(from: string, to: string): Promise<void>;
   sessions(): Promise<TrainingSession[]>;
   removeSession(date: string): Promise<void>;
 

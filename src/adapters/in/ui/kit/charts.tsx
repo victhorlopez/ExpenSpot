@@ -41,8 +41,8 @@ const TOOLTIP = {
 };
 
 /** Grows with its card to line up with the one next to it, but only so far. */
-const Frame = ({ children }: { children: ReactElement }) => (
-  <div className="relative max-h-[26rem] min-h-72 w-full flex-1">
+const Frame = ({ small, children }: { small?: boolean; children: ReactElement }) => (
+  <div className={small ? 'relative h-44 w-full' : 'relative max-h-[26rem] min-h-72 w-full flex-1'}>
     <div className="absolute inset-0">
       <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
     </div>
@@ -100,6 +100,7 @@ export const TimeLineChart = ({
   formatAxis = format,
   formatTime,
   target,
+  small,
 }: {
   /** `time` in milliseconds, oldest first. */
   data: readonly { time: number; value: number }[];
@@ -109,9 +110,11 @@ export const TimeLineChart = ({
   formatTime: Format;
   /** Drawn as a dashed line across. */
   target?: { value: number; label: string };
+  /** For a card among others, rather than the main thing on the page. */
+  small?: boolean;
 }) => (
-  <Frame>
-    <ReLineChart data={[...data]} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
+  <Frame small={small}>
+    <ReLineChart data={[...data]} margin={{ top: 16, right: 24, left: 0, bottom: 0 }}>
       <CartesianGrid {...GRID} />
       <XAxis {...X_AXIS} dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={formatTime} minTickGap={32} />
       <YAxis

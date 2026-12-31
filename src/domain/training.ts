@@ -33,6 +33,8 @@ export interface Routine extends Frequency {
   readonly workouts: readonly Workout[];
   /** Days the user rested instead of training: everything after them moves by one day. */
   readonly extraRestDates: readonly string[];
+  /** Days whose workout is left out: nothing else moves. */
+  readonly skippedDates: readonly string[];
 }
 
 export interface LoggedExercise {
@@ -65,7 +67,7 @@ export interface ActiveWorkout {
 export type PlannedDay =
   | { readonly kind: 'none' } // before the routine starts
   | { readonly kind: 'rest'; /** Chosen by the user, not part of the cycle. */ readonly extra: boolean }
-  | { readonly kind: 'workout'; readonly workout: Workout };
+  | { readonly kind: 'workout' | 'skipped'; readonly workout: Workout };
 
 const DAY = 86_400_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,7 +96,25 @@ export const plannedDay = (r: Routine, date: string): PlannedDay => {
   if (date < r.startDate || !r.workouts.length) return { kind: 'none' };
   if (r.extraRestDates.includes(date)) return { kind: 'rest', extra: true };
   const moved = r.extraRestDates.filter((d) => d >= r.startDate && d < date).length;
-  return cycleDay(r.workouts, r, daysBetween(r.startDate, date) - moved);
+  const day = cycleDay(r.workouts, r, daysBetween(r.startDate, date) - moved);
+  return day.kind === 'workout' && r.skippedDates.includes(date) ? { ...day, kind: 'skipped' } : day;
+};
+
+/**
+ * Workouts of the last days that were neither done nor skipped, oldest first. Looks back
+ * to the last one that was done, a week at most: after a longer break nobody catches up.
+ */
+export const missedWorkouts = (r: Routine, sessions: readonly TrainingSession[], today: string): { date: string; workout: Workout }[] => {
+  const done = new Set(sessions.map((s) => s.date));
+  const missed: { date: string; workout: Workout }[] = [];
+  if (done.has(today)) return missed;
+  for (let back = 1; back <= 7; back++) {
+    const date = addDays(today, -back);
+    if (done.has(date)) break;
+    const day = plannedDay(r, date);
+    if (day.kind === 'workout') missed.unshift({ date, workout: day.workout });
+  }
+  return missed;
 };
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
@@ -174,5 +194,5 @@ export const cleanRoutine = (r: Routine): Routine => {
       }));
     return { ...w, name, exercises };
   });
-  return { ...r, workouts, extraRestDates: r.extraRestDates.filter((d) => d >= r.startDate) };
+  return { ...r, workouts, extraRestDates: r.extraRestDates.filter((d) => d >= r.startDate), skippedDates: r.skippedDates.filter((d) => d >= r.startDate) };
 };

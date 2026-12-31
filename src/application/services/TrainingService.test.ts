@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromRows, toRows } from '../../adapters/out/google/rows';
 import { InMemoryActiveWorkoutStore } from '../../adapters/out/memory/InMemoryActiveWorkoutStore';
 import { InMemoryRecordStore } from '../../adapters/out/memory/InMemoryRecordStore';
-import type { Routine, TrainingSession } from '../../domain/training';
+import { plannedDay, type Routine, type TrainingSession } from '../../domain/training';
 import { TrainingService } from './TrainingService';
 
 const setup = () => {
@@ -33,6 +33,29 @@ describe('TrainingService', () => {
     expect((await svc.routine())?.extraRestDates).toEqual(['2026-12-29']);
     await svc.setExtraRest('2026-12-29', false);
     expect((await svc.routine())?.extraRestDates).toEqual([]);
+  });
+
+  it('does a missed workout later, and everything after it moves along', async () => {
+    const { svc } = setup();
+    await svc.create(input); // Pull 28, Push 29, Legs 30, rest 31, Pull 1
+    await svc.setSkipped(['2027-01-01'], true);
+    await svc.moveWorkout('2026-12-30', '2027-01-01');
+    const routine = (await svc.routine())!;
+    const names = ['29', '30', '31'].map((d) => `2026-12-${d}`).concat('2027-01-01', '2027-01-02', '2027-01-03').map((d) => {
+      const day = plannedDay(routine, d);
+      return 'workout' in day ? `${day.kind} ${day.workout.name}` : day.kind;
+    });
+    expect(names).toEqual(['workout Push', 'rest', 'rest', 'workout Legs', 'rest', 'workout Pull']);
+  });
+
+  it('skips and takes it back, also with a routine saved before skipping existed', async () => {
+    const { svc, routines } = setup();
+    const { skippedDates: _, ...old } = await svc.create(input);
+    await routines.save(old as Routine);
+    await svc.setSkipped(['2026-12-28', '2026-12-29'], true);
+    expect((await svc.routine())?.skippedDates).toEqual(['2026-12-28', '2026-12-29']);
+    await svc.setSkipped(['2026-12-28'], false);
+    expect((await svc.routine())?.skippedDates).toEqual(['2026-12-29']);
   });
 
   it('forgets the moved days when the start changes, not on other edits', async () => {
