@@ -1,13 +1,15 @@
-import { AppShell, Banner, Brand, Button, Icon, NavItem, Select } from '@kit';
-import type { ReactNode } from 'react';
-import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router';
+import { AppShell, AppSwitcher, Banner, Button, Icon, NavItem, Select } from '@kit';
+import { useEffect, type ReactNode } from 'react';
+import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import type { GoogleAccount } from '../../../bootstrap/useGoogleAccount';
 import { AlertsPage } from './alerts/AlertsPage';
 import { AccountsPage } from './accounts/AccountsPage';
 import { AccountButton } from './account/AccountButton';
+import { appOf, APPS, rememberApp } from './apps';
 import { hasApprovalReturn } from './banksync/approvalReturn';
 import { BankSyncProvider, useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
+import { FitPage } from './fit/FitPage';
 import { LANGUAGES, type Language } from './i18n/i18n';
 import { useI18n } from './i18n/I18nContext';
 import { RulesPage } from './rules/RulesPage';
@@ -29,7 +31,7 @@ const useKeepPeriod = () => {
 
 type Props = { account: GoogleAccount };
 
-const Nav = () => {
+const ExpenseNav = () => {
   const to = useKeepPeriod();
   const { t } = useI18n();
   return (
@@ -46,13 +48,19 @@ const Nav = () => {
   );
 };
 
+const FitNav = () => {
+  const { t } = useI18n();
+  return <NavItem icon="house"><NavLink to="/fit" end>{t.fit.overview}</NavLink></NavItem>;
+};
+
 const AppActions = ({ account }: Props) => {
+  const app = appOf(useLocation().pathname);
   const { sheetUrl } = useServices();
   const bankSync = useBankSync();
   const { t, language, setLanguage } = useI18n();
   return (
     <>
-      {bankSync.available && (
+      {app.id === 'expenses' && bankSync.available && (
         <Button variant="tonal" onClick={bankSync.open}><Icon name="refresh" /> {t.common.pullTransactions}</Button>
       )}
       <AccountButton account={account} sheetUrl={sheetUrl} />
@@ -80,10 +88,21 @@ const DemoBanner = ({ account }: Props) => {
 
 const Shell = ({ account, children }: Props & { children: ReactNode }) => {
   const { t } = useI18n();
+  const app = appOf(useLocation().pathname);
+  const navigate = useNavigate();
+  useEffect(() => rememberApp(app), [app]);
   return (
     <AppShell
-      brand={<Brand mark="€" name="ExpenSpot" />}
-      nav={<Nav />}
+      brand={
+        <AppSwitcher
+          suite="MaxiSpot"
+          label={t.shell.otherApps}
+          apps={APPS}
+          current={app.id}
+          onChoose={(chosen) => navigate(chosen.path)}
+        />
+      }
+      nav={app.id === 'fit' ? <FitNav /> : <ExpenseNav />}
       footer={<AppActions account={account} />}
       menuLabels={{ open: t.shell.openMenu, close: t.shell.closeMenu }}
     >
@@ -108,6 +127,7 @@ export const App = ({ account }: Props) => (
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/shopping/receipts" element={<ReceiptsPage />} />
             <Route path="/shopping/scan" element={<ScanPage />} />
+            <Route path="/fit/*" element={<FitPage />} />
             <Route path="*" element={<DashboardPage sourceId="expenses" />} />
           </Routes>
         </div>

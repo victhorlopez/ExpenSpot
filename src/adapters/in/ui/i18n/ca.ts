@@ -29,6 +29,12 @@ export const ca: Messages = {
     language: 'Llengua',
     openMenu: 'Obre el menú',
     closeMenu: 'Tanca el menú',
+    otherApps: 'Altres aplicacions',
+  },
+  fit: {
+    overview: 'Resum',
+    soonTitle: 'FitSpot està en construcció',
+    soonText: 'Aquí hi haurà el teu pes, la dieta i els entrenaments.',
   },
   nav: {
     overview: 'Resum',
@@ -50,7 +56,7 @@ export const ca: Messages = {
     reconnect: 'Torna a connectar',
     signOut: 'Tanca la sessió',
     demoTitle: 'Estàs veient dades d’exemple.',
-    demoText: 'Inicia la sessió amb Google per registrar les teves despeses.',
+    demoText: 'Inicia la sessió amb Google per fer servir les teves dades.',
   },
   period: {
     ariaLabel: (label) => `Període: ${label}`,

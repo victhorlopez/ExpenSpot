@@ -1,5 +1,5 @@
 import {
-  Apple, ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Beef, Bell, Candy, Car, ChartPie, ChevronDown, ChevronLeft,
+  Apple, ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Beef, Bell, Candy, Car, ChartPie, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleHelp, Croissant, CupSoda, Funnel, House, Menu, Milk, Package, Pencil, Plus, Receipt, Recycle,
   RefreshCw, Repeat, RotateCcw, RotateCw, ShoppingBag, ShoppingBasket, SprayCan, Tag, Trash2, Utensils, Wallet, WandSparkles, X,
   type LucideIcon,
@@ -16,6 +16,7 @@ const ICONS = {
   candy: Candy,
   car: Car,
   'chart-pie': ChartPie,
+  check: Check,
   'chevron-down': ChevronDown,
   'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,

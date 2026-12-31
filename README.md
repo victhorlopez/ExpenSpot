@@ -1,14 +1,17 @@
-# ExpenSpot
+# MaxiSpot
 
-A personal expense tracker that runs in your browser and keeps your data in a spreadsheet in
-your own Google Drive. There is no server: you fork it, connect your own Google project, and
-GitHub Pages hosts it for free.
+Personal apps that run in your browser and keep your data in a spreadsheet in your own Google Drive:
+**ExpenSpot** tracks your expenses, and **FitSpot**, still being built, is for weight, diet and training.
+The button with the app's name, at the top of the menu, changes between them. The repository, the web
+address and the spreadsheet are called ExpenSpot.
+
+There is no server: you fork it, connect your own Google project, and GitHub Pages hosts it for free.
 
 ![Overview with spending, income, budgets and charts](docs/images/overview.png)
 
 <sub>All screenshots show the app's built-in sample data.</sub>
 
-## Features
+## ExpenSpot features
 
 - **Overview:** spending, income and what you saved, for a month or any range of months, with
   charts, top merchants and the change from the previous period.

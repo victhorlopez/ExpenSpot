@@ -34,6 +34,12 @@ export const en = {
     language: 'Language',
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
+    otherApps: 'Other apps',
+  },
+  fit: {
+    overview: 'Overview',
+    soonTitle: 'FitSpot is being built',
+    soonText: 'Your weights, diet and training will be here.',
   },
   nav: {
     overview: 'Overview',
@@ -55,7 +61,7 @@ export const en = {
     reconnect: 'Reconnect',
     signOut: 'Sign out',
     demoTitle: "You're viewing sample data.",
-    demoText: 'Sign in with Google to track your own expenses.',
+    demoText: 'Sign in with Google to use your own data.',
   },
   period: {
     ariaLabel: (label: string) => `Period: ${label}`,

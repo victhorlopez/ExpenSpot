@@ -57,13 +57,6 @@ export const NavItem = ({ icon, children }: { icon: IconName; children: ReactEle
   </Slot.Root>
 );
 
-export const Brand = ({ mark, name }: { mark: string; name: string }) => (
-  <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-    <span aria-hidden className="grid size-8 place-items-center rounded-full bg-primary text-base text-primary-foreground">{mark}</span>
-    {name}
-  </div>
-);
-
 export const Avatar = ({ src }: { src: string }) => (
   <img src={src} alt="" referrerPolicy="no-referrer" className="size-8 shrink-0 rounded-full" />
 );

@@ -2,6 +2,7 @@
 import './kit.css';
 
 export * from './AppShell';
+export * from './AppSwitcher';
 export * from './charts';
 export * from './components';
 export * from './data';

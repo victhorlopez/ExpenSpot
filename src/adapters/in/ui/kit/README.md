@@ -1,11 +1,12 @@
 # UI kit
 
-The whole look of ExpenSpot lives in this folder. Pages say what to show; the kit decides how it looks.
+The whole look of MaxiSpot lives in this folder. Pages say what to show; the kit decides how it looks.
 
 - `theme.css` – every design value: colours (light and dark), chart colours, font, corners and shadows, as `--ui-*` variables.
 - `kit.css` – connects Tailwind and shadcn to those values. Tailwind only scans this folder.
 - `components.tsx`, `MonthRangePicker.tsx` – text, buttons, form controls, cards, dialogs and tables.
 - `AppShell.tsx` – sidebar on wide screens, top bar with a menu on small ones.
+- `AppSwitcher.tsx` – the name of the open app, as a button that lists the others.
 - `data.tsx` – figures and lists: `StatTile`, `BarList`, `ItemList`, `LimitList`, `DisclosureList`, `Tag`, `Meter`, `IconBadge`, `Swatch`.
 - `SearchSelect.tsx`, `search.ts` – a choice out of a long list, by typing.
 - `charts.tsx` – the only file that uses the chart library (recharts).
