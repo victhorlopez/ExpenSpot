@@ -79,6 +79,11 @@ In the [Google Cloud Console](https://console.cloud.google.com):
    - `https://<your-user>.github.io`
    - `http://localhost:5173`, to run it on your computer
 
+**Who can sign in:** while the consent screen is in *Testing*, only the test users you add, up to
+100. They may have to approve access again about every 7 days. If you publish it (*In production*),
+anyone with a Google account can sign in. Each person's data goes to their own Drive, but everyone
+shares your project's Google Sheets limits. For yourself and a few people, *Testing* is simplest.
+
 ### 3. Add the client ID and deploy
 
 1. In your fork, *Settings → Secrets and variables → Actions → Variables*, add `GOOGLE_CLIENT_ID`
@@ -142,6 +147,11 @@ Then go on with point 2 above. To update the relay from your PC later, also put 
 **If Google refuses to run the relay**, check that you signed in with the account that owns the
 script, that the script uses the same Cloud project as the client ID, that the Apps Script API is
 enabled there, and that it is deployed as an *API Executable*.
+
+**Only you can use your relay**, also when others can sign in to your app: `access` is `MYSELF` in
+`apps-script/appsscript.json`. With `ANYONE`, everyone who can sign in could use it, with your keys
+and limits, and their bank logins would pass through your script. Never combine `ANYONE` with a
+published consent screen.
 
 ### 5. Turn on receipt scanning (optional)
 
