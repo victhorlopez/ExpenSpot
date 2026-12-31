@@ -7,6 +7,7 @@ import { hasApprovalReturn } from './banksync/approvalReturn';
 import { useBankSync } from './banksync/BankSync';
 import { DashboardPage } from './dashboard/DashboardPage';
 import { useI18n } from './i18n/useI18n';
+import { InvestmentsPage } from './investments/InvestmentsPage';
 import { RulesPage } from './rules/RulesPage';
 import { ReceiptsPage } from './shopping/ReceiptsPage';
 import { ScanPage } from './shopping/ScanPage';
@@ -34,6 +35,7 @@ export const ExpenseNav = () => {
       <NavItem icon="wand"><NavLink to="/rules">{t.nav.rules}</NavLink></NavItem>
       <NavItem icon="tag"><NavLink to="/categories">{t.nav.categories}</NavLink></NavItem>
       <NavItem icon="bell"><NavLink to="/alerts">{t.nav.budgets}</NavLink></NavItem>
+      <NavItem icon="piggy-bank"><NavLink to="/investments">{t.nav.investments}</NavLink></NavItem>
       <NavItem icon="basket"><NavLink to={to('/shopping')} end>{t.nav.shopping}</NavLink></NavItem>
       <NavItem icon="receipt"><NavLink to={to('/shopping/receipts')}>{t.nav.receipts}</NavLink></NavItem>
     </>
@@ -63,6 +65,7 @@ export const expenseRoutes = (
     <Route path="/rules" element={<RulesPage />} />
     <Route path="/categories" element={<CategoriesPage />} />
     <Route path="/alerts" element={<AlertsPage />} />
+    <Route path="/investments" element={<InvestmentsPage />} />
     <Route path="/shopping/receipts" element={<ReceiptsPage />} />
     <Route path="/shopping/scan" element={<ScanPage />} />
   </>

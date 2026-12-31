@@ -45,7 +45,7 @@ export const demoData = (today: Date) => {
 
     if (on(1)) add(day(1), 'Miete', -95000, 'housing', 'Hausverwaltung');
     if (on(1)) add(day(1), 'Gehalt', 310000, 'income', 'Arbeitgeber GmbH');
-    if (on(2)) add(day(2), 'Sparen Tagesgeld', -40000, 'transfer');
+    if (on(2)) add(day(2), 'Sparen Tagesgeld', -40000, 'savings');
     if (back % 4 === 0 && on(18)) add(day(18), 'Zalando Rückerstattung', 3995, 'shopping', 'Zalando');
     if (on(5)) add(day(5), 'Vattenfall Strom', -6800, 'housing', 'Vattenfall');
     if (on(8)) add(day(8), 'NETFLIX', -1399, 'subscriptions', 'Netflix');

@@ -375,7 +375,8 @@ is a single change. Its type decides how the money counts:
 
 - **Spending:** money coming in is a refund and lowers the spending.
 - **Income:** money earned.
-- **Transfer:** moved between your own accounts; neither spending nor income.
+- **Transfer:** moved between your own accounts, or into savings and investments (the built-in
+  "Savings & investments" category); neither spending nor income.
 
 Money in without a category counts as income.
 

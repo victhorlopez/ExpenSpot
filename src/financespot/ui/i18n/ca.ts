@@ -22,8 +22,12 @@ export const ca: Messages = {
     categories: 'Categories',
     accounts: 'Comptes',
     budgets: 'Pressupostos',
+    investments: 'Inversions',
     shopping: 'La compra',
     receipts: 'Tiquets',
+  },
+  investments: {
+    tbd: 'TBD',
   },
   period: {
     ariaLabel: (label) => `Període: ${label}`,
@@ -212,7 +216,7 @@ export const ca: Messages = {
     kindHint: {
       spend: 'Els diners que entren en aquesta categoria compten com a reemborsament i en redueixen la despesa.',
       income: 'Compta com a ingrés, no com a despesa.',
-      transfer: 'Diners moguts entre els teus comptes: no compten ni com a despesa ni com a ingrés.',
+      transfer: 'Diners moguts entre els teus comptes, o cap a estalvis i inversions: no compten ni com a despesa ni com a ingrés.',
     },
     new: 'Categoria nova',
     name: 'Nom',
@@ -391,6 +395,7 @@ export const ca: Messages = {
     income: 'Ingressos',
     uncategorized: 'Sense categoria',
     transfer: 'Traspassos',
+    savings: 'Estalvi i inversió',
     produce: 'Fruita i verdura',
     dairy: 'Làctics i ous',
     'meat-fish': 'Carn i peix',

@@ -27,8 +27,12 @@ export const en = {
     categories: 'Categories',
     accounts: 'Accounts',
     budgets: 'Budgets',
+    investments: 'Investments',
     shopping: 'Shopping',
     receipts: 'Receipts',
+  },
+  investments: {
+    tbd: 'TBD',
   },
   period: {
     ariaLabel: (label: string) => `Period: ${label}`,
@@ -213,7 +217,7 @@ export const en = {
     kindHint: {
       spend: 'Money coming into this category counts as a refund and lowers its spending.',
       income: 'Counts as income, not as spending.',
-      transfer: 'Money moved between your own accounts: counts as neither spending nor income.',
+      transfer: 'Money moved between your own accounts, or into savings and investments: counts as neither spending nor income.',
     },
     new: 'New category',
     name: 'Name',
@@ -393,6 +397,7 @@ export const en = {
     income: 'Income',
     uncategorized: 'Uncategorized',
     transfer: 'Transfers',
+    savings: 'Savings & investments',
     produce: 'Fruit & veg',
     dairy: 'Dairy & eggs',
     'meat-fish': 'Meat & fish',

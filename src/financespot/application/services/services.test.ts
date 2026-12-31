@@ -462,6 +462,7 @@ describe('AnalyticsService with both sources', () => {
       e('jacket back', 4000, 'shopping'),
       e('to savings', -50000, 'transfer'),
       e('from savings', 20000, 'transfer'),
+      e('to the broker', -30000, 'savings'),
       e('interest', 500, 'custom-interest'),
     ]);
     const custom = new InMemoryRecordStore<Category>([{ id: 'custom-interest', name: 'Interest', keywords: [], kind: 'income' }]);
@@ -470,6 +471,7 @@ describe('AnalyticsService with both sources', () => {
     expect(model.kpis).toMatchObject({ spent: 6000, income: 301500, net: 295500 });
     expect(model.byCategory).toEqual([{ categoryId: 'shopping', cents: 6000, count: 2 }]);
     expect(model.categories.map((c) => c.id)).not.toContain('transfer');
+    expect(model.categories.map((c) => c.id)).not.toContain('savings');
   });
 
   it('keeps Pfand out of shopping spend and reports what is still outstanding', async () => {

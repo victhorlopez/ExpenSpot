@@ -33,6 +33,8 @@ export const DEFAULT_CATEGORIES: readonly Category[] = [
   { id: UNCATEGORIZED_ID, name: 'Uncategorized', keywords: [] },
   // Last, so the categories above keep their colours. No keywords: banks use words like "Übertrag" for ordinary payments too.
   { id: 'transfer', name: 'Transfers', keywords: [], kind: 'transfer' },
+  // A transfer, not spending: the money is still yours after moving it to savings or an investment.
+  { id: 'savings', name: 'Savings & investments', keywords: [], kind: 'transfer' },
 ];
 
 export const isBuiltIn = (id: string): boolean => DEFAULT_CATEGORIES.some((c) => c.id === id);

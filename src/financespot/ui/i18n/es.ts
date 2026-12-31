@@ -22,8 +22,12 @@ export const es: Messages = {
     categories: 'Categorías',
     accounts: 'Cuentas',
     budgets: 'Presupuestos',
+    investments: 'Inversiones',
     shopping: 'La compra',
     receipts: 'Tickets',
+  },
+  investments: {
+    tbd: 'TBD',
   },
   period: {
     ariaLabel: (label) => `Periodo: ${label}`,
@@ -212,7 +216,7 @@ export const es: Messages = {
     kindHint: {
       spend: 'El dinero que entra en esta categoría cuenta como reembolso y reduce su gasto.',
       income: 'Cuenta como ingreso, no como gasto.',
-      transfer: 'Dinero movido entre tus propias cuentas: no cuenta como gasto ni como ingreso.',
+      transfer: 'Dinero movido entre tus propias cuentas, o hacia ahorros e inversiones: no cuenta como gasto ni como ingreso.',
     },
     new: 'Nueva categoría',
     name: 'Nombre',
@@ -390,6 +394,7 @@ export const es: Messages = {
     income: 'Ingresos',
     uncategorized: 'Sin categoría',
     transfer: 'Traspasos',
+    savings: 'Ahorro e inversión',
     produce: 'Fruta y verdura',
     dairy: 'Lácteos y huevos',
     'meat-fish': 'Carne y pescado',

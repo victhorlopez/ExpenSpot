@@ -11,6 +11,7 @@ const ICONS: Record<string, IconName> = {
   income: 'money',
   uncategorized: 'question',
   transfer: 'transfer',
+  savings: 'piggy-bank',
   all: 'chart-pie',
 
   produce: 'apple',
