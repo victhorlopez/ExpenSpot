@@ -80,9 +80,15 @@ In the [Google Cloud Console](https://console.cloud.google.com):
    - `http://localhost:5173`, to run it on your computer
 
 **Who can sign in:** while the consent screen is in *Testing*, only the test users you add, up to
-100. They may have to approve access again about every 7 days. If you publish it (*In production*),
-anyone with a Google account can sign in. Each person's data goes to their own Drive, but everyone
-shares your project's Google Sheets limits. For yourself and a few people, *Testing* is simplest.
+100. They stay on the list, but their approval expires after 7 days; they then approve access again
+the next time they sign in. This includes you.
+
+If you publish it (*In production*), anyone with a Google account can sign in, and approvals no longer
+expire after 7 days. If Google shows its "unverified app" warning, only 100 new users in total can
+join until it has verified your app. For yourself and a few people, *Testing* is simplest.
+
+Each person's data goes to a spreadsheet in their own Drive. Their requests to the Google Sheets API
+count towards your Cloud project's limits, which are free and enough for a few people.
 
 ### 3. Add the client ID and deploy
 
@@ -277,6 +283,12 @@ The API key is never in the browser bundle:
   Scanning needs Google sign-in.
 - **Local dev:** put `GEMINI_API_KEY=...` (no `VITE_` prefix) in `.env.local`;
   `npm run dev` proxies `/gemini-dev` to Gemini and adds the key server-side.
+
+**If Google retires these models**, scanning fails with "Gemini refused the request", saying that the
+model is not found. Pick a current one from [Google's list](https://ai.google.dev/gemini-api/docs/models) and
+add its name (it starts with `gemini-`) as the script property `GEMINI_MODEL`. The relay then uses only
+that model, at once and without a new deployment. Remove the property to go back to the app's own choice.
+It has no effect in `npm run dev` with a local key.
 
 If a photo can't be read (offline, Gemini busy, quota used up), it is kept in this
 browser's IndexedDB and listed on the Receipts page to read later. Waiting photos
