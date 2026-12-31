@@ -1,6 +1,8 @@
 // Driving ports: FitSpot's use cases offered to the UI.
 import type { DietSettings, Food, Macros } from '../../domain/diet';
 import type { HealthProfile, WeighIn } from '../../domain/health';
+import type { MealPreset, StarterMeal } from '../../domain/mealPresets';
+import type { StarterFood } from '../../domain/starterFoods';
 import type { ActiveWorkout, Frequency, Routine, TrainingSession } from '../../domain/training';
 import type { Split } from '../../domain/trainingTemplates';
 
@@ -74,6 +76,13 @@ export interface HealthUseCases {
 /** Without an id it is a new one. */
 export type FoodInput = Omit<Food, 'id'> & { readonly id?: string };
 
+/** What the meals to start from and their foods are called. */
+export interface StarterMealNames {
+  readonly meals: Readonly<Record<StarterMeal, string>>;
+  /** The first is for a food that has to be added; a food with any of them is the user's own. */
+  readonly foods: Readonly<Record<StarterFood, readonly string[]>>;
+}
+
 /** FitSpot's diet: the foods of a day. The calories to reach are worked out from the health profile. */
 export interface DietUseCases {
   /** Those that are eaten first, then by name. */
@@ -85,4 +94,14 @@ export interface DietUseCases {
   /** Macros eaten without a food in the list. */
   extra(): Promise<Macros>;
   saveExtra(extra: Macros): Promise<void>;
+
+  /** By name. */
+  presets(): Promise<MealPreset[]>;
+  /** Saves what is eaten now as a preset: a new one, or in place of the one with this id. */
+  savePreset(preset: { readonly id?: string; readonly name: string }): Promise<void>;
+  removePreset(id: string): Promise<void>;
+  /** Eats a preset in place of the foods of now. `chosen` are the food ids to take where there is a choice. */
+  applyPreset(id: string, chosen: readonly string[]): Promise<void>;
+  /** Makes the meals to start from out of the user's own foods, and returns the names of those that had to be added. */
+  addStarterMeals(names: StarterMealNames): Promise<string[]>;
 }

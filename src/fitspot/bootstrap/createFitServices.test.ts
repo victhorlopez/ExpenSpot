@@ -11,10 +11,11 @@ const openOffline = (names: readonly string[]) => {
 };
 
 describe('FitSpot offline', () => {
-  it('still opens on a device whose copy is from before there were foods', async () => {
+  it('still opens on a device whose copy is from before there were foods or meal presets', async () => {
     const { fitOffline, diet } = openOffline(['routine', 'log', 'weights', 'profile']);
     expect(fitOffline).toBe(true);
     expect(await diet.foods()).toEqual([]);
+    expect(await diet.presets()).toEqual([]);
   });
 
   it('needs the rest of the copy', () => {

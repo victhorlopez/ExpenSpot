@@ -7,7 +7,7 @@ import { useI18n } from './i18n/useI18n';
 import { asText, parse } from './numberText';
 import { useServices } from './ServicesContext';
 
-interface FormProps {
+export interface FormProps {
   /** Why the last try to save failed. */
   error?: string;
   onSubmit: (action: () => Promise<void>) => Promise<void>;

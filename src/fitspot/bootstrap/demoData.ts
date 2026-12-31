@@ -1,12 +1,13 @@
 import { rng } from '../../shared/bootstrap/rng';
 import type { Food } from '../domain/diet';
 import { STARTER_FOODS, STARTER_NAMES, type StarterFood } from '../domain/starterFoods';
+import { STARTER_INSTEAD, STARTER_MEALS, type MealPreset, type StarterMeal } from '../domain/mealPresets';
 import type { HealthProfile, WeighIn } from '../domain/health';
 import { addDays, plannedDay, startWorkout, type Routine, type TrainingSession } from '../domain/training';
 import { templateWorkouts } from '../domain/trainingTemplates';
 
 /** Two months of training and a year of weigh-ins, ending today. Never saved anywhere. */
-export const demoData = (today: Date) => ({ ...demoTraining(isoToday(today)), ...demoHealth(today), foods: demoFoods() });
+export const demoData = (today: Date) => ({ ...demoTraining(isoToday(today)), ...demoHealth(today), foods: demoFoods(), mealPresets: demoPresets() });
 
 const isoToday = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
 
@@ -55,4 +56,16 @@ const demoHealth = (today: Date): { weighIns: WeighIn[]; healthProfile: HealthPr
 const demoFoods = (): Food[] => {
   const amounts: Partial<Record<StarterFood, number>> = { chicken: 250, rice: 180, egg: 3, bread: 4, whey: 30, oliveOil: 15, nuts: 20, lentils: 150 };
   return (Object.keys(STARTER_FOODS) as StarterFood[]).map((k) => ({ id: `demo-${k}`, name: STARTER_NAMES[k], ...STARTER_FOODS[k], amount: amounts[k] ?? 0 }));
+};
+
+const demoPresets = (): MealPreset[] => {
+  const names: Record<StarterMeal, string> = { chicken: 'Chicken Meal', cod: 'Cod Meal', salmon: 'Salmon Meal' };
+  return (Object.keys(STARTER_MEALS) as StarterMeal[]).map((meal) => ({
+    id: `demo-${meal}`,
+    name: names[meal],
+    items: (Object.entries(STARTER_MEALS[meal]) as [StarterFood, number][]).map(([food, amount]) => {
+      const instead = STARTER_INSTEAD[food];
+      return { foodId: `demo-${food}`, amount, ...(instead && { insteadId: `demo-${instead}` }) };
+    }),
+  }));
 };

@@ -2,6 +2,7 @@
 import { date, group, id, list, number, option, optional, text, time, type Schema } from '../../shared/domain/schema';
 import { ACTIVITY, TARGETS, type Activity, type DietSettings, type Food } from '../domain/diet';
 import type { HealthProfile, WeighIn } from '../domain/health';
+import type { MealPreset } from '../domain/mealPresets';
 import type { Routine, TrainingSession } from '../domain/training';
 
 export const ROUTINE: Schema<Routine> = {
@@ -46,6 +47,8 @@ export const HEALTH_PROFILE: Schema<HealthProfile> = {
   removedIds: optional(list<string>()),
   diet: optional(group(DIET)),
 };
+
+export const MEAL_PRESET: Schema<MealPreset> = { id: id(), name: text(), items: list() };
 
 export const FOOD: Schema<Food> = {
   id: id(),

@@ -14,6 +14,8 @@ export const ERROR_TEXT = {
   macrosInvalid: 'Enter protein, fat and carbs in grams, 0 or more',
   macrosOver100: '100 g of a food cannot have more than 100 g of protein, fat and carbs together',
   amountInvalid: 'Enter an amount between 0 and 10000',
+  presetNameRequired: 'Enter the name of the preset',
+  presetEmpty: 'Add at least one food first',
   weighInFile: 'This is not a weight file from Zepp Life. In its export, choose the CSV file in the BODY folder.',
   zeppNotSetUp: 'Zepp Life is not set up. Add ZEPP_USER_ID and ZEPP_APP_TOKEN to the script properties of your relay (see the README).',
   zeppToken: 'Zepp Life no longer accepts the token. Copy a new one into ZEPP_APP_TOKEN in the script properties of your relay (see the README).',

@@ -69,6 +69,7 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 - **Diet:** calories and macros a day to lose, maintain or gain weight, worked out from your latest weight, height, age,
   sex and activity (Mifflin-St Jeor times an activity factor, suggested from your routine), or from your own numbers.
   Add the foods you eat from your own list, change the amounts, and see at once what is left to reach the target.
+  **Presets** fill in a whole day in one go: a chicken, a cod and a salmon meal to start from, with rice or pasta, and your own.
 - **Offline:** once you have opened the app signed in on a device, FitSpot works there without a connection.
   Changes wait on the device and go to your spreadsheet the next time you are online and signed in. If the
   same thing was changed in two places, the one sent last stays. Signing out removes the copy from the

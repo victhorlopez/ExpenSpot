@@ -5,19 +5,27 @@ import {
   ACTIVITY, activityFor, ageOn, DEFAULT_PCT, dietPlan, eaten, firstAmount, kcalOf, MACROS, NO_MACROS, stepAmount, TARGETS, totalOf, withAmount,
   type DietSettings, type Food, type Macro, type Macros, type Target,
 } from '../domain/diet';
+import { isEaten, type MealPreset } from '../domain/mealPresets';
 import { STARTER_FOODS, type StarterFood } from '../domain/starterFoods';
 import { workoutsPerWeek } from '../domain/training';
 import { useAsync } from '../../shared/ui/common/useAsync';
 import { today } from '../../shared/ui/common/today';
 import { ConfirmModal } from './ConfirmModal';
 import { DietForm, FoodForm, FoodPicker } from './DietForms';
+import { PresetForm, PresetList } from './DietPresets';
+import { starterFoodNames } from './i18n/i18n';
 import { useI18n } from './i18n/useI18n';
 import { asText, parse } from './numberText';
 import { useServices } from './ServicesContext';
 import { useFitSync } from './useFitSync';
 import { WaitingBanner } from './WaitingBanner';
 
-type Open = { form: 'settings' | 'pick' } | { form: 'create'; name: string } | { form: 'edit' | 'remove'; food: Food };
+type Open =
+  | { form: 'settings' | 'pick' | 'presets' | 'savePreset' }
+  | { form: 'create'; name: string }
+  | { form: 'edit' | 'remove'; food: Food }
+  | { form: 'usePreset'; preset: MealPreset; chosen: readonly string[] }
+  | { form: 'removePreset'; preset: MealPreset };
 
 /** This far over the target, as a part of it, is still fine. */
 const CLOSE = 0.05;
@@ -35,20 +43,22 @@ export const DietPage = () => {
   const { diet, health, training } = useServices();
   const { t, errorText, number } = useI18n();
   const [state, reload, update] = useAsync(async () => {
-    const [foods, extra, weighIns, profile, routine] = await Promise.all([diet.foods(), diet.extra(), health.weighIns(), health.profile(), training.routine()]);
-    return { foods, extra, kg: weighIns[0]?.kg, profile, suggested: activityFor(routine ? workoutsPerWeek(routine) : 0) };
+    const [foods, extra, presets, weighIns, profile, routine] = await Promise.all([diet.foods(), diet.extra(), diet.presets(), health.weighIns(), health.profile(), training.routine()]);
+    return { foods, extra, presets, kg: weighIns[0]?.kg, profile, suggested: activityFor(routine ? workoutsPerWeek(routine) : 0) };
   }, [diet, health, training]);
   useFitSync(reload);
   const [open, setOpen] = useState<Open>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  /** Foods that adding the meals put in the list. */
+  const [added, setAdded] = useState<readonly string[]>([]);
   /** Amounts not saved yet, by food id. They count at once. The ref is for the timers, which outlive a render. */
   const [typed, showTyped] = useState<Readonly<Record<string, string>>>({});
   const typedNow = useRef(typed);
   const timers = useRef(new Map<string, number>());
   const [typedExtra, setTypedExtra] = useState<Partial<Record<Macro, string>>>({});
 
-  const { foods = [], extra: savedExtra = NO_MACROS, kg, profile, suggested = 'sedentary' } = state.data ?? {};
+  const { foods = [], extra: savedExtra = NO_MACROS, presets = [], kg, profile, suggested = 'sedentary' } = state.data ?? {};
   const inUse = foods.filter((f) => f.amount > 0);
   const notInUse = foods.filter((f) => !(f.amount > 0));
   const withTyped = (f: Food): Food => ({ ...f, amount: typedOr(typed[f.id], f.amount) });
@@ -138,6 +148,22 @@ export const DietPage = () => {
     setError(undefined);
     setOpen(next);
   };
+  const openPresets = () => {
+    // The last steps are saved first, or they would come after the preset.
+    for (const id of Object.keys(typedNow.current)) saveTyped(id);
+    setAdded([]);
+    openForm({ form: 'presets' });
+  };
+  const addMeals = async () => {
+    setBusy(true);
+    await run(async () => setAdded(await diet.addStarterMeals({ meals: t.diet.starterMeals, foods: starterFoodNames(t.diet.starter) })), false);
+    setBusy(false);
+  };
+  const applyPreset = (preset: MealPreset, chosen: readonly string[]) => void run(() => diet.applyPreset(preset.id, chosen));
+  const pickPreset = (preset: MealPreset, chosen: readonly string[]) => {
+    if (!inUse.length || presets.some((p) => isEaten(p, foods))) applyPreset(preset, chosen);
+    else openForm({ form: 'usePreset', preset, chosen });
+  };
   const close = () => {
     setError(undefined);
     setOpen(undefined);
@@ -160,7 +186,10 @@ export const DietPage = () => {
     <div className="page">
       <div className="page-head">
         <PageTitle>{t.diet.title}</PageTitle>
-        <Button disabled={!state.data} onClick={() => openForm({ form: 'pick' })}><Icon name="add" /> {t.diet.addFood}</Button>
+        <div className="row">
+          <Button variant="tonal" disabled={!state.data} onClick={openPresets}><Icon name="utensils" /> {t.diet.presets}</Button>
+          <Button disabled={!state.data} onClick={() => openForm({ form: 'pick' })}><Icon name="add" /> {t.diet.addFood}</Button>
+        </div>
       </div>
       {state.status === 'error' && <Banner tone="error">{t.diet.loadError(errorText(state.error))}</Banner>}
       {error && !open && <Banner tone="error">{error}</Banner>}
@@ -315,6 +344,40 @@ export const DietPage = () => {
       )}
 
       {open?.form === 'settings' && profile && <DietForm profile={profile} suggested={suggested} error={error} onSubmit={run} onCancel={close} />}
+      {open?.form === 'presets' && (
+        <PresetList
+          presets={presets}
+          foods={foods}
+          target={macros}
+          error={error}
+          note={added.length ? t.diet.foodsAdded(added.join(', ')) : undefined}
+          busy={busy}
+          onUse={pickPreset}
+          onRemove={(preset) => openForm({ form: 'removePreset', preset })}
+          onAddMeals={() => void addMeals()}
+          onSave={inUse.length ? () => openForm({ form: 'savePreset' }) : undefined}
+          onClose={close}
+        />
+      )}
+      {open?.form === 'savePreset' && <PresetForm presets={presets} current={totalOf(inUse.map(eaten))} error={error} onSubmit={run} onCancel={openPresets} />}
+      {open?.form === 'usePreset' && (
+        <ConfirmModal
+          title={t.diet.replaceFoods}
+          text={t.diet.replaceFoodsText(open.preset.name)}
+          action={t.diet.use}
+          onCancel={openPresets}
+          onConfirm={() => applyPreset(open.preset, open.chosen)}
+        />
+      )}
+      {open?.form === 'removePreset' && (
+        <ConfirmModal
+          title={t.diet.removePreset}
+          text={t.diet.removeFoodText(open.preset.name)}
+          action={t.common.delete}
+          onCancel={openPresets}
+          onConfirm={() => void run(() => diet.removePreset(open.preset.id))}
+        />
+      )}
       {open?.form === 'pick' && (
         <FoodPicker
           foods={notInUse}

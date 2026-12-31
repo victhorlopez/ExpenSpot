@@ -2,6 +2,7 @@
 import type { RecordStore } from '../../../shared/application/ports';
 import type { Food } from '../../domain/diet';
 import type { HealthProfile, WeighIn } from '../../domain/health';
+import type { MealPreset } from '../../domain/mealPresets';
 import type { ActiveWorkout, Routine, TrainingSession } from '../../domain/training';
 
 export type RoutineRepository = RecordStore<Routine>;
@@ -11,6 +12,7 @@ export type WeighInRepository = RecordStore<WeighIn>;
 export type HealthProfileRepository = RecordStore<HealthProfile>;
 
 export type FoodRepository = RecordStore<Food>;
+export type MealPresetRepository = RecordStore<MealPreset>;
 
 /** Reads weigh-ins from the text of a file another app exported. */
 export interface WeighInFileReader {
