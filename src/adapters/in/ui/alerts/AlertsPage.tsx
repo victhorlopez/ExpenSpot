@@ -1,21 +1,17 @@
-import { Banner, Button, Card, Icon, IconButton, LimitList, type MeterTone, PageTitle, Select, Text, TextField } from '@kit';
+import { Banner, Button, Card, Icon, IconButton, LimitList, PageTitle, Select, Text, TextField } from '@kit';
 import { useState, type FormEvent } from 'react';
-import type { AlertLevel, AlertPeriod, AlertStatus } from '../../../../domain/categoryAlerts';
-import { UNCATEGORIZED_ID, type Category } from '../../../../domain/category';
+import { ALL_SPENDING_ID, type AlertPeriod, type AlertStatus } from '../../../../domain/categoryAlerts';
+import { kindOf, UNCATEGORIZED_ID, type Category } from '../../../../domain/category';
 import { parseAmountToCents } from '../../../../domain/money';
-import { categoryIcon } from '../common/categoryIcons';
-import { categoryColor, categoryName } from '../common/colors';
-import { dayLabel, eur } from '../common/format';
 import { useAsync } from '../common/useAsync';
 import { useServices } from '../ServicesContext';
+import { budgetItem } from './budgetItem';
 import type { NewAlertInput } from '../../../../application/ports/in';
 
 const PERIODS: { value: AlertPeriod; label: string }[] = [
   { value: 'month', label: 'Per month' },
   { value: 'week', label: 'Per week' },
 ];
-const LEVEL_LABEL: Record<AlertLevel, string> = { ok: 'On track', warning: 'Close to limit', exceeded: 'Over limit' };
-const LEVEL_TONE: Record<AlertLevel, MeterTone> = { ok: 'ok', warning: 'warning', exceeded: 'danger' };
 
 export const AlertsPage = () => {
   const { alerts, expenses } = useServices();
@@ -54,17 +50,17 @@ export const AlertsPage = () => {
   return (
     <div className="page">
       <div className="page-head">
-        <PageTitle>Category alerts</PageTitle>
+        <PageTitle>Budgets</PageTitle>
         <Button variant={showForm ? 'outlined' : 'filled'} onClick={() => (showForm ? closeForm() : setAdding(true))}>
-          {showForm ? 'Close' : <><Icon name="add" /> Add alert</>}
+          {showForm ? 'Close' : <><Icon name="add" /> Add budget</>}
         </Button>
       </div>
       <Text muted>
-        Set a spending limit per category for each week or month. You are warned when spending reaches the warning
-        threshold, and flagged once the limit is passed. Refunds in the category count against spending.
+        Set a spending limit per week or month, for one category or for everything you spend. Budgets close to or over
+        their limit show on the Overview. Refunds lower the spending; transfers don't count.
       </Text>
 
-      {state.status === 'error' && <Banner tone="error">Could not load alerts: {state.error.message}</Banner>}
+      {state.status === 'error' && <Banner tone="error">Could not load budgets: {state.error.message}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
       {!data && <Card><Text muted>Loading…</Text></Card>}
 
@@ -82,36 +78,20 @@ export const AlertsPage = () => {
             />
           )}
 
-          <Card title="Alerts">
+          <Card>
             {list.length === 0 ? (
-              <Text muted>No alerts yet.</Text>
+              <Text muted>No budgets yet.</Text>
             ) : (
               <LimitList
-                items={list.map((s) => {
-                  const { id, categoryId, limitCents, warnAt, period } = s.alert;
-                  const left = limitCents - s.spentCents;
-                  return {
-                    key: id,
-                    icon: categoryIcon(categoryId),
-                    color: categoryColor(data.categories, categoryId),
-                    title: categoryName(data.categories, categoryId),
-                    meta: `This ${period} · ${dayLabel(s.from)} – ${dayLabel(s.to)}`,
-                    tone: LEVEL_TONE[s.level],
-                    status: LEVEL_LABEL[s.level],
-                    fraction: s.fraction,
-                    mark: { fraction: warnAt, label: `Warns at ${Math.round(warnAt * 100)}%` },
-                    used: eur(s.spentCents),
-                    limit: eur(limitCents),
-                    usage: `${Math.round(s.fraction * 100)}% used · warns at ${Math.round(warnAt * 100)}%`,
-                    remaining: left >= 0 ? `${eur(left)} left` : `${eur(-left)} over`,
-                    actions: (
-                      <>
-                        <IconButton icon="edit" label="Edit alert" onClick={() => setEditing(s)} />
-                        <IconButton icon="delete" label="Delete alert" onClick={() => run(() => alerts.remove(id))} />
-                      </>
-                    ),
-                  };
-                })}
+                items={list.map((s) => ({
+                  ...budgetItem(s, data.categories),
+                  actions: (
+                    <>
+                      <IconButton icon="edit" label="Edit budget" onClick={() => setEditing(s)} />
+                      <IconButton icon="delete" label="Delete budget" onClick={() => run(() => alerts.remove(s.alert.id))} />
+                    </>
+                  ),
+                }))}
               />
             )}
           </Card>
@@ -148,21 +128,24 @@ const AlertForm = ({
   };
 
   return (
-    <Card title={a ? 'Edit alert' : 'New alert'}>
+    <Card title={a ? 'Edit budget' : 'New budget'}>
       <form className="form-grid" onSubmit={submit}>
         <Select
-          label="Category"
+          label="For"
           placeholder="Choose…"
           value={categoryId}
           onChange={setCategoryId}
-          options={categories
-            .filter((c) => c.id !== 'income' && c.id !== UNCATEGORIZED_ID)
-            .map((c) => ({ value: c.id, label: c.name }))}
+          options={[
+            { value: ALL_SPENDING_ID, label: 'All spending' },
+            ...categories
+              .filter((c) => kindOf(c) === 'spend' && c.id !== UNCATEGORIZED_ID)
+              .map((c) => ({ value: c.id, label: c.name })),
+          ]}
         />
         <Select label="Period" value={period} onChange={(v) => setPeriod(v as AlertPeriod)} options={PERIODS} />
         <TextField label="Limit (€)" inputMode="decimal" placeholder="e.g. 200" value={limit} onChange={(e) => setLimit(e.target.value)} required align="right" />
         <TextField label="Warn at (%)" type="number" min={1} max={100} value={warnAt} onChange={(e) => setWarnAt(e.target.value)} required align="right" />
-        <Button type="submit" disabled={!valid}>{a ? 'Save' : 'Add alert'}</Button>
+        <Button type="submit" disabled={!valid}>{a ? 'Save' : 'Add budget'}</Button>
         {a && <Button type="button" variant="text" onClick={onCancel}>Cancel</Button>}
       </form>
     </Card>

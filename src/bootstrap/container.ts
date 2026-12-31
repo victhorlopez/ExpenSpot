@@ -20,6 +20,7 @@ import type {
   BankImportUseCases,
   CategoryAlertUseCases,
   CategoryRuleUseCases,
+  CategoryUseCases,
   ExpenseUseCases,
   ReceiptUseCases,
 } from '../application/ports/in';
@@ -39,6 +40,7 @@ import { ReceiptParserUnavailableError } from '../application/ports/out';
 import { AnalyticsService } from '../application/services/AnalyticsService';
 import { CategoryAlertService } from '../application/services/CategoryAlertService';
 import { CategoryRuleService } from '../application/services/CategoryRuleService';
+import { CategoryService } from '../application/services/CategoryService';
 import { BankImportService } from '../application/services/BankImportService';
 import { ExpenseService } from '../application/services/ExpenseService';
 import { ReceiptService } from '../application/services/ReceiptService';
@@ -49,6 +51,7 @@ import { demoData } from './demoData';
 
 export interface AppServices {
   expenses: ExpenseUseCases;
+  categories: CategoryUseCases;
   receipts: ReceiptUseCases;
   banks: BankImportUseCases;
   analytics: AnalyticsUseCases;
@@ -94,7 +97,7 @@ const localStores = (profile: string): Stores => ({
 });
 
 const demoStores = (): Stores => {
-  const { expenses, lines } = demoData(new Date());
+  const { expenses, lines, alerts } = demoData(new Date());
   return {
     expenses: new InMemoryRecordStore(expenses),
     lines: new InMemoryRecordStore(lines),
@@ -103,7 +106,7 @@ const demoStores = (): Stores => {
     bankTransactions: new InMemoryRecordStore(),
     categories: new InMemoryRecordStore(),
     rules: new InMemoryRecordStore(),
-    alerts: new InMemoryRecordStore(),
+    alerts: new InMemoryRecordStore(alerts),
   };
 };
 
@@ -206,7 +209,11 @@ export const createServices = ({
     bankConnectors.push(new ComdirectConnector(appsScriptRelay(google.accessToken, relayScript)));
 
   return {
-    expenses: new ExpenseService(stores.expenses, categories, ids, stores.rules),
+    expenses: new ExpenseService(stores.expenses, categories, ids, stores.rules, {
+      lines: stores.lines,
+      bankTransactions: stores.bankTransactions,
+    }),
+    categories: new CategoryService({ categories, expenses: stores.expenses, rules: stores.rules, alerts: stores.alerts }),
     rules: new CategoryRuleService({ rules: stores.rules, categories, expenses: stores.expenses, ids }),
     alerts: new CategoryAlertService({ alerts: stores.alerts, categories, expenses: stores.expenses, ids }),
     receipts: new ReceiptService({

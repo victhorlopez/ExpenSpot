@@ -1,10 +1,12 @@
 import { Banner, Button, Card, EmptyState, Icon, PageTitle, Text } from '@kit';
 import { Link } from 'react-router';
 import type { DashboardModel } from '../../../../application/ports/in';
+import { contains } from '../../../../domain/period';
 import { PeriodPicker } from '../common/PeriodPicker';
 import { useAsync } from '../common/useAsync';
 import { periodQuery, usePeriod } from '../common/usePeriod';
 import { useServices } from '../ServicesContext';
+import { BudgetCard } from './BudgetCard';
 import { CategoryBreakdown } from './CategoryBreakdown';
 import { KpiTiles } from './KpiTiles';
 import { RankedList } from './RankedList';
@@ -55,6 +57,8 @@ export const DashboardPage = ({ sourceId }: { sourceId: string }) => {
       {model && model.hasAnyData && (
         <div className={`dashboard ${state.status === 'loading' ? 'is-loading' : ''}`} aria-busy={state.status === 'loading'}>
           <KpiTiles model={model} />
+          {/* Budgets are about now, so they would mislead next to another month's figures. */}
+          {sourceId === 'expenses' && contains(p, new Date().toISOString()) && <BudgetCard />}
           {model.kpis.itemCount === 0 ? (
             <Card><Text muted>Nothing recorded in this period.</Text></Card>
           ) : (

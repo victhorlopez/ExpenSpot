@@ -110,6 +110,9 @@ export class BankImportService implements BankImportUseCases {
     const known = new Set(
       existing.filter((e) => e.source === source && e.externalId).map((e) => e.externalId),
     );
+    // Deleted by the user: never bring these back.
+    for (const t of await this.deps.raw.list())
+      if (t.connectorId === connector.id && t.dismissedAt) known.add(String(t.externalId));
     const pulledAt = this.now().toISOString();
     const pick = await loadCategorizer(this.deps);
 

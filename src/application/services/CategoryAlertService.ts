@@ -1,4 +1,5 @@
-import { evaluateAlerts, validateAlert, type AlertStatus, type CategoryAlert } from '../../domain/categoryAlerts';
+import { kindOf } from '../../domain/category';
+import { ALL_SPENDING_ID, evaluateAlerts, validateAlert, type AlertStatus, type CategoryAlert } from '../../domain/categoryAlerts';
 import type { CategoryAlertUseCases, NewAlertInput } from '../ports/in';
 import type { CategoryAlertRepository, CategoryRepository, ExpenseRepository, IdGenerator } from '../ports/out';
 
@@ -18,13 +19,20 @@ export class CategoryAlertService implements CategoryAlertUseCases {
   }
 
   async status(): Promise<AlertStatus[]> {
-    const [alerts, expenses] = await Promise.all([this.d.alerts.list(), this.d.expenses.list()]);
-    return evaluateAlerts(alerts, expenses, this.now());
+    const [alerts, expenses, categories] = await Promise.all([
+      this.d.alerts.list(),
+      this.d.expenses.list(),
+      this.d.categories.list(),
+    ]);
+    return evaluateAlerts(alerts, expenses, this.now(), categories);
   }
 
   async save(input: NewAlertInput): Promise<CategoryAlert> {
-    const categories = await this.d.categories.list();
-    if (!categories.some((c) => c.id === input.categoryId)) throw new Error(`Unknown category: ${input.categoryId}`);
+    if (input.categoryId !== ALL_SPENDING_ID) {
+      const category = (await this.d.categories.list()).find((c) => c.id === input.categoryId);
+      if (!category) throw new Error(`Unknown category: ${input.categoryId}`);
+      if (kindOf(category) !== 'spend') throw new Error('Only spending categories can have a budget');
+    }
     const existing = input.id ? (await this.d.alerts.list()).find((a) => a.id === input.id) : undefined;
     const alert: CategoryAlert = {
       id: existing?.id ?? this.d.ids.next(),

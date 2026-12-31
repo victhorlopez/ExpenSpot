@@ -44,6 +44,17 @@ Implement `BankConnector` in `src/adapters/out/<bank>/` and register it in
 `bootstrap/container.ts`. Import, de-duplication, category inheritance and the
 "last pulled" state are handled by `BankImportService`.
 
+## Categories
+
+Transactions, rules and budgets store only a category's id, so renaming a category
+is a single change. Its type decides how the money counts:
+
+- **Spending:** money coming in is a refund and lowers the spending.
+- **Income:** money earned.
+- **Transfer:** moved between your own accounts; neither spending nor income.
+
+Money in without a category counts as income.
+
 ## Google sign-in
 
 Signed-in users' data lives in a `ExpenSpot` spreadsheet in their own Drive (tabs

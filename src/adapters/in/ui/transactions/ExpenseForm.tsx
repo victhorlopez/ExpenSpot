@@ -11,7 +11,7 @@ export const ExpenseForm = ({ categories, onAdded }: { categories: Category[]; o
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [isIncome, setIsIncome] = useState(false);
+  const [moneyIn, setMoneyIn] = useState(false);
   const [categoryId, setCategoryId] = useState(AUTO);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +23,7 @@ export const ExpenseForm = ({ categories, onAdded }: { categories: Category[]; o
       await expenses.add({
         date,
         description,
-        amountCents: isIncome ? Math.abs(cents) : -Math.abs(cents),
+        amountCents: moneyIn ? Math.abs(cents) : -Math.abs(cents),
         categoryId: categoryId === AUTO ? undefined : categoryId,
       });
       setDescription('');
@@ -47,7 +47,7 @@ export const ExpenseForm = ({ categories, onAdded }: { categories: Category[]; o
           onChange={setCategoryId}
           options={[{ value: AUTO, label: 'Auto-classify' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
         />
-        <Checkbox checked={isIncome} onChange={setIsIncome} label="Income" />
+        <Checkbox checked={moneyIn} onChange={setMoneyIn} label="Money in (income or refund)" />
         <Button type="submit">Add</Button>
       </form>
       {error && <Banner tone="error">{error}</Banner>}

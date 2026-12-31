@@ -1,5 +1,8 @@
 import type { CategoryRule } from '../../domain/categoryRules';
+import type { CategoryAlert } from '../../domain/categoryAlerts';
+import { CategoryAlertService } from './CategoryAlertService';
 import { CategoryRuleService } from './CategoryRuleService';
+import { CategoryService } from './CategoryService';
 import type { Category } from '../../domain/category';
 import { describe, expect, it } from 'vitest';
 import { InMemoryExpenseRepository } from '../../adapters/out/memory/InMemoryExpenseRepository';
@@ -27,21 +30,152 @@ const seqIds = () => {
   return { next: () => `id-${++n}` };
 };
 
-describe('ExpenseService', () => {
-  it('adds custom categories to the profile and classifies with their keywords', async () => {
+const attachments = () => ({
+  lines: new InMemoryRecordStore<ReceiptLineRecord>(),
+  bankTransactions: new InMemoryRecordStore<BankTransactionRecord>(),
+});
+
+describe('CategoryService', () => {
+  const setup = () => {
     const custom = new InMemoryRecordStore<Category>();
-    const svc = new ExpenseService(new InMemoryExpenseRepository(), new StaticCategoryRepository(undefined, custom), seqIds());
-    const pets = await svc.addCategory(' Pets ', 'Fressnapf, vet');
+    const categories = new StaticCategoryRepository(undefined, custom);
+    const expenses = new InMemoryExpenseRepository();
+    const rules = new InMemoryRecordStore<CategoryRule>();
+    const alerts = new InMemoryRecordStore<CategoryAlert>();
+    const svc = new CategoryService({ categories, expenses, rules, alerts });
+    const expenseSvc = new ExpenseService(expenses, categories, seqIds(), rules, attachments());
+    const alertSvc = new CategoryAlertService({ alerts, categories, expenses, ids: seqIds() });
+    const ruleSvc = new CategoryRuleService({ rules, categories, expenses, ids: seqIds() });
+    return { svc, custom, categories, expenses, rules, alerts, expenseSvc, alertSvc, ruleSvc };
+  };
+  /** A category with a transaction, a rule and a budget pointing at it. */
+  const used = async () => {
+    const s = setup();
+    await s.svc.add({ name: 'Pets' });
+    await s.expenseSvc.add({ date: '2026-12-01', description: 'Vet', amountCents: -100, categoryId: 'custom-pets' });
+    await s.expenseSvc.add({ date: '2026-12-01', description: 'Rent', amountCents: -100, categoryId: 'housing' });
+    await s.ruleSvc.add({ categoryId: 'custom-pets', match: 'contains', pattern: 'vet' });
+    await s.alertSvc.save({ categoryId: 'custom-pets', period: 'month', limitCents: 100 });
+    return s;
+  };
+
+  it('adds custom categories to the profile and classifies with their keywords', async () => {
+    const { svc, custom, expenseSvc } = setup();
+    const pets = await svc.add({ name: ' Pets ', keywords: 'Fressnapf, vet' });
     expect(pets).toEqual({ id: 'custom-pets', name: 'Pets', keywords: ['fressnapf', 'vet'] });
     expect(await custom.list()).toHaveLength(1);
-    expect((await svc.categories()).map((c) => c.id)).toContain('custom-pets');
-    await expect(svc.addCategory('pets')).rejects.toThrow(/already exists/);
-    const e = await svc.add({ date: '2026-12-01', description: 'FRESSNAPF Berlin', amountCents: -1999 });
+    expect((await expenseSvc.categories()).map((c) => c.id)).toContain('custom-pets');
+    await expect(svc.add({ name: 'pets' })).rejects.toThrow(/already exists/);
+    const e = await expenseSvc.add({ date: '2026-12-01', description: 'FRESSNAPF Berlin', amountCents: -1999 });
     expect(e.categoryId).toBe('custom-pets');
   });
 
+  it('renames in one place: the id, and so everything pointing at it, stays', async () => {
+    const { svc, expenses, expenseSvc } = await used();
+    const before = await expenses.list();
+    await svc.update('custom-pets', { name: 'Animals', kind: 'spend' });
+    expect(await expenses.list()).toEqual(before);
+    expect((await expenseSvc.categories()).find((c) => c.id === 'custom-pets')?.name).toBe('Animals');
+    await expect(svc.update('custom-pets', { name: 'groceries' })).rejects.toThrow(/already exists/);
+  });
+
+  it('renames built-in categories in place, but keeps their type', async () => {
+    const { svc, expenseSvc } = setup();
+    const order = (await expenseSvc.categories()).map((c) => c.id);
+    await svc.update('groceries', { name: 'Food', keywords: 'lidl' });
+    const after = await expenseSvc.categories();
+    expect(after.map((c) => c.id)).toEqual(order);
+    expect(after[0]).toMatchObject({ id: 'groceries', name: 'Food', keywords: ['lidl'] });
+    await expect(svc.update('income', { name: 'Income', kind: 'spend' })).rejects.toThrow(/type/);
+    await expect(svc.update('uncategorized', { name: 'x' })).rejects.toThrow();
+  });
+
+  it('keeps the space in a built-in keyword when the category is edited', async () => {
+    const { svc } = setup();
+    const edited = await svc.update('transport', { name: 'Travel', keywords: 'db , bahn, Taxi' });
+    expect(edited.keywords).toEqual(['db ', 'bahn', 'taxi']);
+  });
+
+  it('refuses to turn a category with a budget into income', async () => {
+    const { svc, alerts } = await used();
+    await expect(svc.update('custom-pets', { name: 'Pets', kind: 'income' })).rejects.toThrow(/budget/);
+    await alerts.removeMany((await alerts.list()).map((a) => a.id));
+    expect((await svc.update('custom-pets', { name: 'Pets', kind: 'income' })).kind).toBe('income');
+  });
+
+  it('deletes a category without leaving anything pointing at it', async () => {
+    const { svc, expenses, rules, alerts, custom } = await used();
+    expect((await svc.usage()).get('custom-pets')).toEqual({ expenses: 1, rules: 1, budgets: 1 });
+    await svc.remove('custom-pets');
+    expect((await expenses.list()).map((e) => e.categoryId)).toEqual(['uncategorized', 'housing']);
+    expect(await rules.list()).toEqual([]);
+    expect(await alerts.list()).toEqual([]);
+    expect(await custom.list()).toEqual([]);
+  });
+
+  it('moves transactions and rules to another category when asked', async () => {
+    const { svc, expenses, rules } = await used();
+    await expect(svc.remove('custom-pets', 'nope')).rejects.toThrow(/Unknown/);
+    await svc.remove('custom-pets', 'shopping');
+    expect((await expenses.list()).map((e) => e.categoryId)).toEqual(['shopping', 'housing']);
+    expect((await rules.list()).map((r) => r.categoryId)).toEqual(['shopping']);
+    await expect(svc.remove('groceries')).rejects.toThrow(/Built-in/);
+  });
+
+  it('allows budgets for all spending and spending categories only', async () => {
+    const { alertSvc } = setup();
+    await alertSvc.save({ categoryId: 'all', period: 'month', limitCents: 100 });
+    await expect(alertSvc.save({ categoryId: 'transfer', period: 'month', limitCents: 100 })).rejects.toThrow(/Only spending/);
+  });
+});
+
+describe('ExpenseService editing', () => {
+  const edit = { date: '2026-12-05', description: ' Lidl Berlin ', merchant: 'Lidl', amountCents: -500, categoryId: 'groceries' };
+  const line = (expenseId: string): ReceiptLineRecord => ({
+    id: `l-${expenseId}`, expenseId, date: '2026-12-01', merchant: 'Old', lineNo: 1, description: 'Milch', amountCents: 119, currency: 'EUR', productCategoryId: 'dairy',
+  });
+  const expense = (id: string, over: Partial<Expense> = {}): Expense => ({
+    id, date: '2026-12-01', description: 'x', amount: money(-119), categoryId: 'shopping', source: 'manual', ...over,
+  });
+  const setup = async (...items: Expense[]) => {
+    const expenses = new InMemoryExpenseRepository(items);
+    const attached = attachments();
+    await attached.lines.saveMany(items.map((e) => line(e.id)));
+    return { expenses, ...attached, svc: new ExpenseService(expenses, new StaticCategoryRepository(), seqIds(), undefined, attached) };
+  };
+
+  it('edits a transaction, and its ticket lines follow the date and store', async () => {
+    const { svc, expenses, lines } = await setup(expense('t', { source: 'receipt' }));
+    await svc.update('t', edit);
+    expect(await expenses.list()).toEqual([
+      { id: 't', source: 'receipt', date: '2026-12-05', description: 'Lidl Berlin', merchant: 'Lidl', amount: money(-500), categoryId: 'groceries' },
+    ]);
+    expect((await lines.list())[0]).toMatchObject({ date: '2026-12-05', merchant: 'Lidl' });
+    await expect(svc.update('t', { ...edit, categoryId: 'nope' })).rejects.toThrow(/Unknown/);
+    await expect(svc.update('t', { ...edit, amountCents: 0 })).rejects.toThrow(/zero/);
+    await expect(svc.update('gone', edit)).rejects.toThrow(/not found/);
+  });
+
+  it("keeps a bank transaction's date and amount", async () => {
+    const { svc, lines } = await setup(expense('b', { source: 'bank:fake', externalId: 'a' }));
+    await expect(svc.update('b', edit)).rejects.toThrow(/bank/);
+    const e = await svc.update('b', { ...edit, date: '2026-12-01', amountCents: -119 });
+    expect(e).toMatchObject({ description: 'Lidl Berlin', externalId: 'a' });
+    expect((await lines.list())[0]).toMatchObject({ date: '2026-12-01', merchant: 'Old' });
+  });
+
+  it('deletes a transaction with its own ticket lines only', async () => {
+    const { svc, expenses, lines, bankTransactions } = await setup(expense('a'), expense('b'));
+    await svc.remove('a');
+    expect((await expenses.list()).map((e) => e.id)).toEqual(['b']);
+    expect((await lines.list()).map((l) => l.expenseId)).toEqual(['b']);
+    expect(await bankTransactions.list()).toEqual([]);
+  });
+});
+
+describe('ExpenseService', () => {
   it('adds, auto-classifies and reclassifies', async () => {
-    const svc = new ExpenseService(new InMemoryExpenseRepository(), new StaticCategoryRepository(), seqIds());
+    const svc = new ExpenseService(new InMemoryExpenseRepository(), new StaticCategoryRepository(), seqIds(), undefined, attachments());
     const e = await svc.add({ date: '2026-12-01', description: 'REWE Markt', amountCents: -2350 });
     expect(e.categoryId).toBe('groceries');
     const updated = await svc.classify(e.id, 'shopping');
@@ -49,7 +183,7 @@ describe('ExpenseService', () => {
   });
 
   it('rejects invalid input', async () => {
-    const svc = new ExpenseService(new InMemoryExpenseRepository(), new StaticCategoryRepository(), seqIds());
+    const svc = new ExpenseService(new InMemoryExpenseRepository(), new StaticCategoryRepository(), seqIds(), undefined, attachments());
     await expect(svc.add({ date: 'nope', description: 'x', amountCents: 1 })).rejects.toThrow();
     await expect(svc.add({ date: '2026-01-01', description: ' ', amountCents: 1 })).rejects.toThrow();
   });
@@ -315,6 +449,26 @@ describe('AnalyticsService with both sources', () => {
     await expect(svc.dashboard('nope', nov)).rejects.toThrow();
   });
 
+  it('subtracts refunds from spending and leaves transfers out', async () => {
+    const e = (id: string, cents: number, categoryId: string): Expense =>
+      ({ id, date: '2026-11-03', description: id, amount: money(cents), categoryId, source: 'manual' });
+    const expenses = new InMemoryExpenseRepository([
+      e('salary', 300000, 'income'),
+      e('unknown money in', 1000, 'uncategorized'),
+      e('jacket', -10000, 'shopping'),
+      e('jacket back', 4000, 'shopping'),
+      e('to savings', -50000, 'transfer'),
+      e('from savings', 20000, 'transfer'),
+      e('interest', 500, 'custom-interest'),
+    ]);
+    const custom = new InMemoryRecordStore<Category>([{ id: 'custom-interest', name: 'Interest', keywords: [], kind: 'income' }]);
+    const svc = new AnalyticsService([new ExpensesSource(expenses, new StaticCategoryRepository(undefined, custom))]);
+    const model = await svc.dashboard('expenses', period('2026-11'));
+    expect(model.kpis).toMatchObject({ spent: 6000, income: 301500, net: 295500 });
+    expect(model.byCategory).toEqual([{ categoryId: 'shopping', cents: 6000, count: 2 }]);
+    expect(model.categories.map((c) => c.id)).not.toContain('transfer');
+  });
+
   it('keeps Pfand out of shopping spend and reports what is still outstanding', async () => {
     const line = (id: string, date: string, description: string, amountCents: number, productCategoryId: string) =>
       ({ id, expenseId: 'x', date, merchant: 'Lidl', lineNo: 1, description, amountCents, currency: 'EUR', productCategoryId });
@@ -369,6 +523,16 @@ describe('BankImportService', () => {
     expect(await svc.import('fake', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
     expect((await expenses.list()).map((e) => e.categoryId)).toEqual(['subscriptions', 'income']);
     expect((await raw.list()).map((r) => r.id)).toEqual(['fake:a', 'fake:b']);
+  });
+
+  it('does not bring back a bank transaction the user deleted', async () => {
+    const { svc, expenses, raw } = setup();
+    const input = { kind: 'file' as const, file: new File([''], 'x.csv') };
+    await svc.import('fake', input);
+    const expenseSvc = new ExpenseService(expenses, new StaticCategoryRepository(), seqIds(), undefined, { ...attachments(), bankTransactions: raw });
+    await expenseSvc.remove((await expenses.list()).find((e) => e.externalId === 'a')!.id);
+    expect(await svc.import('fake', input)).toEqual({ imported: 0, skippedDuplicates: 2, matchedTickets: 0 });
+    expect((await expenses.list()).map((e) => e.externalId)).toEqual(['b']);
   });
 
   it('merges a new booking into the waiting ticket it pays for', async () => {
@@ -465,7 +629,7 @@ describe('CategoryRuleService', () => {
     const rules = new InMemoryRecordStore<CategoryRule>();
     const categories = new StaticCategoryRepository();
     const ids = seqIds();
-    const old = await new ExpenseService(expenses, categories, ids).add({ date: '2026-11-01', description: 'Airport parking', amountCents: -900 });
+    const old = await new ExpenseService(expenses, categories, ids, undefined, attachments()).add({ date: '2026-11-01', description: 'Airport parking', amountCents: -900 });
     expect(old.categoryId).toBe('uncategorized');
 
     const svc = new CategoryRuleService({ rules, categories, expenses, ids, now: () => new Date('2026-12-29T00:00:00Z') });
@@ -474,7 +638,7 @@ describe('CategoryRuleService', () => {
     const b = await svc.add({ categoryId: 'transport', match: 'contains', pattern: 'airport' });
     expect((await svc.matches({ match: 'contains', pattern: 'airport', field: 'any' })).map((e) => e.id)).toEqual([old.id]);
 
-    const expenseSvc = new ExpenseService(expenses, categories, ids, rules);
+    const expenseSvc = new ExpenseService(expenses, categories, ids, rules, attachments());
     expect((await expenseSvc.add({ date: '2026-12-01', description: 'Airport Shop', amountCents: -5 })).categoryId).toBe('shopping');
     await svc.move(b.id, 'up');
     expect((await svc.list()).map((r) => r.id)).toEqual([b.id, a.id]);

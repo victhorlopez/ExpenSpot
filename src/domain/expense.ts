@@ -1,3 +1,4 @@
+import { kindOf, UNCATEGORIZED_ID, type Category, type CategoryKind } from './category';
 import type { Money } from './money';
 
 export type ExpenseSource = 'manual' | 'receipt' | `bank:${string}`;
@@ -17,9 +18,15 @@ export interface Expense {
   readonly receiptImageId?: string;
 }
 
-/** Money in, or anything filed under income. Everything else counts as spending. */
-export const isIncome = (e: Expense, incomeCategoryId = 'income'): boolean =>
-  e.amount.cents > 0 || e.categoryId === incomeCategoryId;
+/**
+ * What an expense counts as. Its category decides, so money coming into a spending
+ * category is a refund. Without a category, money in is taken for income.
+ */
+export const flowOf = (e: Pick<Expense, 'amount' | 'categoryId'>, categories: readonly Category[]): CategoryKind => {
+  const category = categories.find((c) => c.id === e.categoryId);
+  if (!category || category.id === UNCATEGORIZED_ID) return e.amount.cents > 0 ? 'income' : 'spend';
+  return kindOf(category);
+};
 
 export const isValidIsoDate = (d: string): boolean =>
   /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));

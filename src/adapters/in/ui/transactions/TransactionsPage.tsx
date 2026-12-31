@@ -1,7 +1,7 @@
 import { Banner, Button, Card, Chip, FilterButton, Icon, LinkButton, PageTitle, Select, Text, TextField } from '@kit';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { isIncome, type Expense } from '../../../../domain/expense';
+import { flowOf, type Expense } from '../../../../domain/expense';
 import { contains } from '../../../../domain/period';
 import { labelKey } from '../../../../domain/spend';
 import { categoryName } from '../common/colors';
@@ -11,6 +11,7 @@ import { usePeriod } from '../common/usePeriod';
 import { useBankSync } from '../banksync/BankSync';
 import { useServices } from '../ServicesContext';
 import { CategoryForm } from './CategoryForm';
+import { EditExpenseDialog } from './EditExpenseDialog';
 import { ExpenseForm } from './ExpenseForm';
 import { TransactionsTable, type Sort, type SortKey } from './TransactionsTable';
 
@@ -38,6 +39,7 @@ export const TransactionsPage = () => {
   const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [editing, setEditing] = useState<Expense | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [state, reload, updateData] = useAsync(
@@ -57,10 +59,11 @@ export const TransactionsPage = () => {
   const rows = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
+    const isSpend = (e: Expense) => flowOf(e, data.categories) === 'spend';
     return data.items
       .filter((e) => contains(p, e.date))
-      .filter((e) => !item || (!isIncome(e) && labelKey(e.description) === labelKey(item)))
-      .filter((e) => !merchant || (!isIncome(e) && labelKey(e.merchant ?? '') === labelKey(merchant)))
+      .filter((e) => !item || (isSpend(e) && labelKey(e.description) === labelKey(item)))
+      .filter((e) => !merchant || (isSpend(e) && labelKey(e.merchant ?? '') === labelKey(merchant)))
       .filter((e) => !category || e.categoryId === category)
       .filter((e) => !source || (source === 'bank' ? e.source.startsWith('bank:') : e.source === source))
       .filter((e) => !q || `${e.description} ${e.merchant ?? ''}`.toLowerCase().includes(q))
@@ -154,7 +157,7 @@ export const TransactionsPage = () => {
           </Chip>
         </div>
       )}
-      {showCategoryForm && <CategoryForm onAdded={reload} />}
+      {showCategoryForm && <CategoryForm onSaved={reload} />}
       {showForm && data && <ExpenseForm categories={data.categories} onAdded={reload} />}
 
       {state.status === 'error' && <Banner tone="error">Could not load transactions: {state.error.message}</Banner>}
@@ -176,11 +179,24 @@ export const TransactionsPage = () => {
               onSort={sortBy}
               onClassify={classify}
               onCreateRule={createRule}
+              onEdit={setEditing}
               footer={<>{rows.length} transactions{category && ` in ${categoryName(data.categories, category)}`}</>}
               totalCents={total}
             />
           )}
         </Card>
+      )}
+      {data && editing && (
+        <EditExpenseDialog
+          expense={editing}
+          lineCount={data.lines.filter((l) => l.expenseId === editing.id).length}
+          categoryOptions={categoryOptions}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
       )}
     </div>
   );

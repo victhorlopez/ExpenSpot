@@ -10,6 +10,8 @@ const ICONS: Record<string, IconName> = {
   subscriptions: 'repeat',
   income: 'money',
   uncategorized: 'question',
+  transfer: 'transfer',
+  all: 'chart-pie',
 
   produce: 'apple',
   dairy: 'milk',

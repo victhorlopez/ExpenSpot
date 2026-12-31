@@ -1,3 +1,4 @@
+import { ALL_SPENDING_ID, type CategoryAlert } from '../domain/categoryAlerts';
 import type { Expense } from '../domain/expense';
 import { money } from '../domain/money';
 import type { ReceiptLineRecord } from '../domain/receipt';
@@ -44,6 +45,8 @@ export const demoData = (today: Date) => {
 
     if (on(1)) add(day(1), 'Miete', -95000, 'housing', 'Hausverwaltung');
     if (on(1)) add(day(1), 'Gehalt', 310000, 'income', 'Arbeitgeber GmbH');
+    if (on(2)) add(day(2), 'Sparen Tagesgeld', -40000, 'transfer');
+    if (back % 4 === 0 && on(18)) add(day(18), 'Zalando Rückerstattung', 3995, 'shopping', 'Zalando');
     if (on(5)) add(day(5), 'Vattenfall Strom', -6800, 'housing', 'Vattenfall');
     if (on(8)) add(day(8), 'NETFLIX', -1399, 'subscriptions', 'Netflix');
     if (on(12)) add(day(12), 'SPOTIFY', -1099, 'subscriptions', 'Spotify');
@@ -81,5 +84,9 @@ export const demoData = (today: Date) => {
       lines.push(...ticketLines);
     }
   }
-  return { expenses, lines };
+  const budget = (categoryId: string, limitCents: number): CategoryAlert => ({
+    id: id(), categoryId, period: 'month', limitCents, warnAt: 0.8, createdAt: today.toISOString(),
+  });
+  const alerts = [budget(ALL_SPENDING_ID, 180000), budget('eating-out', 10000), budget('groceries', 40000)];
+  return { expenses, lines, alerts };
 };

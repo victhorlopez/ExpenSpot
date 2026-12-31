@@ -1,6 +1,6 @@
 // Driving ports: use cases offered to the outside world (UI, tests, ...).
 import type { Analytics } from '../../domain/analytics';
-import type { Category } from '../../domain/category';
+import type { Category, CategoryInput } from '../../domain/category';
 import type { AlertPeriod, AlertStatus, CategoryAlert } from '../../domain/categoryAlerts';
 import type { BackfillChange, BackfillScope, CategoryRule, RuleField, RuleMatch } from '../../domain/categoryRules';
 import type { Expense } from '../../domain/expense';
@@ -20,13 +20,43 @@ export interface NewExpenseInput {
   categoryId?: string;
 }
 
+export interface EditExpenseInput {
+  date: string;
+  description: string;
+  merchant?: string;
+  amountCents: number;
+  categoryId: string;
+}
+
 export interface ExpenseUseCases {
   list(): Promise<Expense[]>;
   add(input: NewExpenseInput): Promise<Expense>;
   classify(expenseId: string, categoryId: string): Promise<Expense>;
+  /** Bank transactions keep the bank's date and amount. A ticket's lines follow its date and store. */
+  update(expenseId: string, input: EditExpenseInput): Promise<Expense>;
+  /** Deletes it with its ticket lines. A deleted bank transaction is not pulled again. */
+  remove(expenseId: string): Promise<void>;
   categories(): Promise<Category[]>;
+}
+
+/** How much points at a category. */
+export interface CategoryUsage {
+  readonly expenses: number;
+  readonly rules: number;
+  readonly budgets: number;
+}
+
+/** Everything else refers to a category by its id, so edits apply everywhere at once. */
+export interface CategoryUseCases {
   /** Creates a custom category; keywords (comma-separated) drive auto-classification. */
-  addCategory(name: string, keywords?: string): Promise<Category>;
+  add(input: CategoryInput): Promise<Category>;
+  update(id: string, input: CategoryInput): Promise<Category>;
+  usage(): Promise<ReadonlyMap<string, CategoryUsage>>;
+  /**
+   * Deletes a custom category. Its transactions and rules move to another category
+   * (rules are deleted when that is Uncategorized); its budgets are deleted.
+   */
+  remove(id: string, moveTo?: string): Promise<void>;
 }
 
 export interface NewRuleInput {
@@ -58,7 +88,7 @@ export interface NewAlertInput {
   warnAt?: number;
 }
 
-/** Spending limits per category and how this week/month compares to them. */
+/** Budgets: spending limits per category or for all spending, and how this week/month compares to them. */
 export interface CategoryAlertUseCases {
   list(): Promise<CategoryAlert[]>;
   /** Every alert evaluated for the current period, most urgent first. */

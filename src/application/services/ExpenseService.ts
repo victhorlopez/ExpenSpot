@@ -1,16 +1,31 @@
-import { newCategory, type Category } from '../../domain/category';
 import { loadCategorizer } from './categorizer';
 import { isValidIsoDate, type Expense } from '../../domain/expense';
 import { money } from '../../domain/money';
-import type { ExpenseUseCases, NewExpenseInput } from '../ports/in';
-import type { CategoryRepository, CategoryRuleRepository, ExpenseRepository, IdGenerator } from '../ports/out';
+import { isBankExpense } from '../../domain/receiptMatch';
+import type { EditExpenseInput, ExpenseUseCases, NewExpenseInput } from '../ports/in';
+import type {
+  BankTransactionRepository,
+  CategoryRepository,
+  CategoryRuleRepository,
+  ExpenseRepository,
+  IdGenerator,
+  ReceiptLineRepository,
+} from '../ports/out';
+
+/** Records that belong to an expense and must follow when it is edited or deleted. */
+export interface ExpenseAttachments {
+  lines: ReceiptLineRepository;
+  bankTransactions: BankTransactionRepository;
+}
 
 export class ExpenseService implements ExpenseUseCases {
   constructor(
     private readonly expenses: ExpenseRepository,
     private readonly categoryRepo: CategoryRepository,
     private readonly ids: IdGenerator,
-    private readonly rules?: CategoryRuleRepository,
+    private readonly rules: CategoryRuleRepository | undefined,
+    private readonly attached: ExpenseAttachments,
+    private readonly now: () => Date = () => new Date(),
   ) {}
 
   async list(): Promise<Expense[]> {
@@ -22,15 +37,8 @@ export class ExpenseService implements ExpenseUseCases {
     return this.categoryRepo.list();
   }
 
-  async addCategory(name: string, keywords = ''): Promise<Category> {
-    const category = newCategory(name, keywords, await this.categoryRepo.list());
-    await this.categoryRepo.add(category);
-    return category;
-  }
-
   async add(input: NewExpenseInput): Promise<Expense> {
-    if (!isValidIsoDate(input.date)) throw new Error(`Invalid date: ${input.date}`);
-    if (!input.description.trim()) throw new Error('Description is required');
+    validate(input);
     const pick = await loadCategorizer({ categories: this.categoryRepo, rules: this.rules });
     const history = input.categoryId ? [] : await this.expenses.list();
     const expense: Expense = {
@@ -48,12 +56,83 @@ export class ExpenseService implements ExpenseUseCases {
   }
 
   async classify(expenseId: string, categoryId: string): Promise<Expense> {
-    const [all, categories] = await Promise.all([this.expenses.list(), this.categoryRepo.list()]);
-    const found = all.find((e) => e.id === expenseId);
-    if (!found) throw new Error(`Expense not found: ${expenseId}`);
-    if (!categories.some((c) => c.id === categoryId)) throw new Error(`Unknown category: ${categoryId}`);
+    const found = await this.find(expenseId);
+    await this.checkCategory(categoryId);
     const updated = { ...found, categoryId };
     await this.expenses.save(updated);
     return updated;
   }
+
+  async update(expenseId: string, input: EditExpenseInput): Promise<Expense> {
+    validate(input);
+    if (input.amountCents === 0) throw new Error('The amount cannot be zero');
+    const found = await this.find(expenseId);
+    if (isBankExpense(found) && (input.date !== found.date || input.amountCents !== found.amount.cents))
+      throw new Error("The date and amount of a bank transaction are the bank's and cannot be changed");
+    await this.checkCategory(input.categoryId);
+    const updated: Expense = {
+      ...found,
+      date: input.date,
+      description: input.description.trim(),
+      merchant: input.merchant?.trim() || undefined,
+      amount: money(input.amountCents, found.amount.currency),
+      categoryId: input.categoryId,
+    };
+    await this.expenses.save(updated);
+    // The Shopping dashboard reads date and store from the lines. A linked bank booking has
+    // its own date and payee, which say nothing about the ticket.
+    if (!isBankExpense(updated)) {
+      const lines = await this.linesOf(expenseId);
+      const merchant = updated.merchant;
+      if (lines.length)
+        await this.attached.lines.saveMany(
+          lines.map((l) => ({ ...l, date: updated.date, merchant: merchant ?? l.merchant })),
+        );
+    }
+    return updated;
+  }
+
+  async remove(expenseId: string): Promise<void> {
+    const found = await this.find(expenseId);
+    // First, so a failure further on can't let the next pull bring it back.
+    if (isBankExpense(found) && found.externalId) await this.dismiss(found, found.externalId);
+    const lines = await this.linesOf(expenseId);
+    if (lines.length) await this.attached.lines.removeMany(lines.map((l) => l.id));
+    await this.expenses.remove(expenseId);
+  }
+
+  private async dismiss(e: Expense, externalId: string): Promise<void> {
+    const connectorId = e.source.slice('bank:'.length);
+    const id = `${connectorId}:${externalId}`;
+    const now = this.now().toISOString();
+    const pulled = (await this.attached.bankTransactions.list()).find((t) => t.id === id) ?? {
+      id,
+      connectorId,
+      externalId,
+      date: e.date,
+      amountCents: e.amount.cents,
+      currency: e.amount.currency,
+      pulledAt: now,
+    };
+    await this.attached.bankTransactions.save({ ...pulled, dismissedAt: now });
+  }
+
+  private async linesOf(expenseId: string) {
+    return (await this.attached.lines.list()).filter((l) => l.expenseId === expenseId);
+  }
+
+  private async find(id: string): Promise<Expense> {
+    const found = (await this.expenses.list()).find((e) => e.id === id);
+    if (!found) throw new Error(`Expense not found: ${id}`);
+    return found;
+  }
+
+  private async checkCategory(id: string): Promise<void> {
+    if (!(await this.categoryRepo.list()).some((c) => c.id === id)) throw new Error(`Unknown category: ${id}`);
+  }
 }
+
+const validate = (input: { date: string; description: string }) => {
+  if (!isValidIsoDate(input.date)) throw new Error(`Invalid date: ${input.date}`);
+  if (!input.description.trim()) throw new Error('Description is required');
+};

@@ -25,8 +25,10 @@ export type ReceiptCorrectionRepository = RecordStore<ReceiptCorrection>;
 
 export interface CategoryRepository {
   list(): Promise<Category[]>;
-  /** Saves a user-defined category in the profile. */
-  add(category: Category): Promise<void>;
+  /** Saves a user-defined category in the profile, or the user's changes to a built-in one. */
+  save(category: Category): Promise<void>;
+  /** Removes a user-defined category. */
+  remove(id: string): Promise<void>;
 }
 
 export type CustomCategoryRepository = RecordStore<Category>;
@@ -88,6 +90,8 @@ export interface BankTransactionRecord {
   readonly amountCents: number;
   readonly currency: string;
   readonly pulledAt: string;
+  /** Set when the user deleted the transaction, so later pulls don't bring it back. */
+  readonly dismissedAt?: string;
   readonly raw?: Record<string, string | number | boolean>;
 }
 

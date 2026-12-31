@@ -9,6 +9,7 @@ import { RulesPage } from './rules/RulesPage';
 import { ReceiptsPage } from './shopping/ReceiptsPage';
 import { ScanPage } from './shopping/ScanPage';
 import { useServices } from './ServicesContext';
+import { CategoriesPage } from './transactions/CategoriesPage';
 import { TransactionsPage } from './transactions/TransactionsPage';
 
 /** Keeps the selected period when switching pages. */
@@ -30,7 +31,8 @@ const Nav = () => {
       <NavItem icon="chart-pie"><NavLink to={to('/')} end>Overview</NavLink></NavItem>
       <NavItem icon="transfer"><NavLink to={to('/transactions')}>Transactions</NavLink></NavItem>
       <NavItem icon="wand"><NavLink to="/rules">Rules</NavLink></NavItem>
-      <NavItem icon="bell"><NavLink to="/alerts">Alerts</NavLink></NavItem>
+      <NavItem icon="tag"><NavLink to="/categories">Categories</NavLink></NavItem>
+      <NavItem icon="bell"><NavLink to="/alerts">Budgets</NavLink></NavItem>
       <NavItem icon="basket"><NavLink to={to('/shopping')} end>Shopping</NavLink></NavItem>
       <NavItem icon="receipt"><NavLink to={to('/shopping/receipts')}>Receipts</NavLink></NavItem>
     </>
@@ -77,6 +79,7 @@ export const App = ({ account }: Props) => (
             <Route path="/shopping" element={<DashboardPage key="shopping" sourceId="shopping" />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/rules" element={<RulesPage />} />
+            <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/shopping/receipts" element={<ReceiptsPage />} />
             <Route path="/shopping/scan" element={<ScanPage />} />

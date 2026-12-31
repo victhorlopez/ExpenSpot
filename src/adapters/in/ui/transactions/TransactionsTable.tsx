@@ -30,16 +30,17 @@ type Props = {
   productCategories: readonly Category[];
   sort: Sort;
   onSort: (key: SortKey) => void;
-  /** Keep these two stable between renders: rows are memoised. */
+  /** Keep these three stable between renders: rows are memoised. */
   onClassify: (expenseId: string, categoryId: string) => void;
   onCreateRule: (e: Expense) => void;
+  onEdit: (e: Expense) => void;
   footer: ReactNode;
   totalCents: number;
 };
 
 /** Only the rows near the visible part of the page are in the DOM; spacer rows stand in for the others. */
 export const TransactionsTable = ({
-  expenses, lines, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, footer, totalCents,
+  expenses, lines, categories, categoryOptions, productCategories, sort, onSort, onClassify, onCreateRule, onEdit, footer, totalCents,
 }: Props) => {
   const [open, setOpen] = useState<string | null>(null);
 
@@ -114,6 +115,7 @@ export const TransactionsTable = ({
                 onToggle={setOpen}
                 onClassify={onClassify}
                 onCreateRule={onCreateRule}
+                onEdit={onEdit}
               />
             );
           })}
@@ -133,7 +135,7 @@ export const TransactionsTable = ({
 type Measured = { index: number; rowRef: Ref<HTMLTableRowElement> };
 
 const ExpenseRow = memo(({
-  expense: e, itemCount, open, categories, categoryOptions, onToggle, onClassify, onCreateRule, index, rowRef,
+  expense: e, itemCount, open, categories, categoryOptions, onToggle, onClassify, onCreateRule, onEdit, index, rowRef,
 }: Measured & {
   expense: Expense;
   itemCount: number;
@@ -143,6 +145,7 @@ const ExpenseRow = memo(({
   onToggle: (id: string | null) => void;
   onClassify: Props['onClassify'];
   onCreateRule: Props['onCreateRule'];
+  onEdit: Props['onEdit'];
 }) => (
   <Tr index={index} rowRef={rowRef}>
     <Td muted>{e.date}</Td>
@@ -168,6 +171,7 @@ const ExpenseRow = memo(({
           onChange={(v) => onClassify(e.id, v)}
         />
         <IconButton icon="wand" label="Create a rule from this transaction" onClick={() => onCreateRule(e)} />
+        <IconButton icon="edit" label="Edit or delete this transaction" onClick={() => onEdit(e)} />
       </div>
     </Td>
     <Td numeric tone={e.amount.cents < 0 ? 'out' : 'in'}>{eur(e.amount.cents)}</Td>

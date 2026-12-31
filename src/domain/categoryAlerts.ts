@@ -1,12 +1,18 @@
-// Spending limits per category: "warn me when Eating out passes €200 this month".
+// Budgets: spending limits per category ("warn me when Eating out passes €200 this
+// month") or for all spending together.
 // Pure; the service feeds it data.
-import type { Expense } from './expense';
+import type { Category } from './category';
+import { flowOf, type Expense } from './expense';
+
+/** Used as categoryId of a budget that covers all spending. */
+export const ALL_SPENDING_ID = 'all';
 
 export type AlertPeriod = 'week' | 'month';
 
 /** One row in the CategoryAlerts tab. */
 export interface CategoryAlert {
   readonly id: string;
+  /** A category's id, or ALL_SPENDING_ID. */
   readonly categoryId: string;
   readonly period: AlertPeriod;
   /** Positive spending limit in cents. */
@@ -23,7 +29,7 @@ export interface AlertStatus {
   /** First and last day (YYYY-MM-DD) of the current period. */
   readonly from: string;
   readonly to: string;
-  /** Money spent in the category this period, positive cents (refunds subtract). */
+  /** Money spent in the category (or in total) this period, positive cents (refunds subtract). */
   readonly spentCents: number;
   readonly fraction: number;
   readonly level: AlertLevel;
@@ -47,10 +53,17 @@ export const periodBounds = (period: AlertPeriod, now: Date): { from: string; to
   return { from: iso(new Date(start)), to: iso(new Date(start + 6 * 86_400_000)) };
 };
 
-export const evaluateAlert = (alert: CategoryAlert, expenses: readonly Expense[], now: Date): AlertStatus => {
+export const evaluateAlert = (
+  alert: CategoryAlert,
+  expenses: readonly Expense[],
+  now: Date,
+  categories: readonly Category[],
+): AlertStatus => {
+  const covers = (e: Expense) =>
+    alert.categoryId === ALL_SPENDING_ID ? flowOf(e, categories) === 'spend' : e.categoryId === alert.categoryId;
   const { from, to } = periodBounds(alert.period, now);
   const net = expenses
-    .filter((e) => e.categoryId === alert.categoryId && e.date >= from && e.date <= to)
+    .filter((e) => e.date >= from && e.date <= to && covers(e))
     .reduce((s, e) => s + e.amount.cents, 0);
   const spentCents = Math.max(0, -net);
   const fraction = spentCents / alert.limitCents;
@@ -61,7 +74,12 @@ export const evaluateAlert = (alert: CategoryAlert, expenses: readonly Expense[]
 const RANK: Record<AlertLevel, number> = { exceeded: 0, warning: 1, ok: 2 };
 
 /** Most urgent first, then by how close to the limit. */
-export const evaluateAlerts = (alerts: readonly CategoryAlert[], expenses: readonly Expense[], now: Date): AlertStatus[] =>
+export const evaluateAlerts = (
+  alerts: readonly CategoryAlert[],
+  expenses: readonly Expense[],
+  now: Date,
+  categories: readonly Category[],
+): AlertStatus[] =>
   alerts
-    .map((a) => evaluateAlert(a, expenses, now))
+    .map((a) => evaluateAlert(a, expenses, now, categories))
     .sort((a, b) => RANK[a.level] - RANK[b.level] || b.fraction - a.fraction);
