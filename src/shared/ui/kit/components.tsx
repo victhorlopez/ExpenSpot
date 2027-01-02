@@ -1,5 +1,5 @@
 /**
- * MaxiSpot UI kit: text, controls and surfaces. The API is ours and library-neutral (no Tailwind classes or Radix types leak
+ * MyAppSpot UI kit: text, controls and surfaces. The API is ours and library-neutral (no Tailwind classes or Radix types leak
  * out), so swapping shadcn/Tailwind for something else means rewriting this
  * file, not the pages.
  */

@@ -29,7 +29,7 @@ export const SHARED_ERROR_TEXT = {
   googleProfile: 'Could not read your Google profile ({status}).',
   googleApi: 'Google API error {status}: {reason}',
   appsScriptApi: 'Apps Script API error {status}: {reason}',
-  fileNewer: 'This spreadsheet was saved by a newer version of MaxiSpot. Reload this page to get that version. Until then nothing is saved to it.',
+  fileNewer: 'This spreadsheet was saved by a newer version of MyAppSpot. Reload this page to get that version. Until then nothing is saved to it.',
   moveIncomplete: 'Your data did not arrive complete in its new spreadsheet, so it is not used yet. Nothing was deleted: try again.',
 };
 

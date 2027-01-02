@@ -1,4 +1,4 @@
-// The spreadsheets behind MaxiSpot: one per app and one for the settings. Each is opened on its
+// The spreadsheets behind MyAppSpot: one per app and one for the settings. Each is opened on its
 // own, so an app never needs, or waits for, another one's file.
 import { EXPENSE_PLACES, openExpenseStores, type ExpenseStores } from '../../financespot/bootstrap/stores';
 import { FIT_PLACES, openFitStores, type FitStores } from '../../fitspot/bootstrap/stores';
@@ -38,21 +38,21 @@ const SETTINGS_TAB = 'Settings';
 export const FINANCE_FILE: SheetFile = {
   tag: { key: 'expenspot', value: 'v1' },
   cacheKey: 'expenspot:google:spreadsheet',
-  title: 'MaxiSpot - Finance',
+  title: 'MyAppSpot - Finance',
   tabs: tabsOf(EXPENSE_PLACES),
   version: 1,
 };
 export const FIT_FILE: SheetFile = {
   tag: { key: 'maxispot', value: 'fit' },
   cacheKey: 'expenspot:google:fit',
-  title: 'MaxiSpot - Fit',
+  title: 'MyAppSpot - Fit',
   tabs: tabsOf(FIT_PLACES),
   version: 1,
 };
 export const SETTINGS_FILE: SheetFile = {
   tag: { key: 'maxispot', value: 'settings' },
   cacheKey: 'expenspot:google:settings',
-  title: 'MaxiSpot - Settings',
+  title: 'MyAppSpot - Settings',
   tabs: [SETTINGS_TAB, PROFILE_TAB],
   version: 1,
 };

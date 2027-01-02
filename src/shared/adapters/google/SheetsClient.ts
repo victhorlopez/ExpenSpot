@@ -1,5 +1,5 @@
 // Thin fetch wrapper over the Drive and Sheets REST APIs. Finds or creates spreadsheets
-// in the user's own Drive, one per app, in a MaxiSpot folder; they are the apps' databases.
+// in the user's own Drive, one per app, in a MyAppSpot folder; they are the apps' databases.
 import { SharedError } from '../../domain/appError';
 import type { Cell } from './rows';
 
@@ -31,7 +31,7 @@ export interface SheetFile {
 /** Hidden on each file: the highest version that wrote to it. A file without it is from version 1. */
 const VERSION_KEY = 'version';
 
-const FOLDER = { title: 'MaxiSpot', tag: { key: 'maxispot', value: 'folder' } };
+const FOLDER = { title: 'MyAppSpot', tag: { key: 'maxispot', value: 'folder' } };
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 const SHEET_TYPE = 'application/vnd.google-apps.spreadsheet';
 

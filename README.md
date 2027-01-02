@@ -1,4 +1,4 @@
-# MaxiSpot
+# MyAppSpot
 
 A place for personal apps. They run in your browser and keep your data in your own Google Drive,
 in one spreadsheet per app. There are two so far:
@@ -6,9 +6,9 @@ in one spreadsheet per app. There are two so far:
 - **[FinanceSpot](#financespot-features):** your expenses, bank accounts, budgets and receipts.
 - **[FitSpot](#fitspot-features):** your training, weight and diet.
 
-![MaxiSpot's start page, with an icon for FinanceSpot and one for FitSpot](docs/images/home.png)
+![MyAppSpot's start page, with an icon for FinanceSpot and one for FitSpot](docs/images/home.png)
 
-MaxiSpot opens on this page; the button with the app's name, at the top of the menu, changes between them.
+MyAppSpot opens on this page; the button with the app's name, at the top of the menu, changes between them.
 In *Settings*, below the icons, you choose the language and which apps you use. An app you turn off is hidden
 and its spreadsheet is not opened, but its data stays. These settings are the same on all your devices.
 
@@ -83,7 +83,7 @@ There is no server: you fork it, connect your own Google project, and GitHub Pag
 
 ## Where your data goes
 
-- **Your spreadsheets:** in a `MaxiSpot` folder in your Drive, one per app and one for the settings. An app's
+- **Your spreadsheets:** in a `MyAppSpot` folder in your Drive, one per app and one for the settings. An app's
   spreadsheet is only opened when you go to that app, so each works without the others. The app can only see
   Drive files it created itself, not the rest of your Drive.
 - **Bank logins:** never saved. comdirect's are asked for at each pull; with Enable Banking you log
@@ -162,15 +162,15 @@ count towards your Cloud project's limits, which are free and enough for a few p
 3. Open your app and sign in. Google may warn that the app is not verified: it is your own
    project, so continue.
 
-The first sign-in creates a `MaxiSpot` folder in your Drive with `MaxiSpot - Settings`. `MaxiSpot - Finance`
-and `MaxiSpot - Fit` are added the first time you open each app. You can rename or move them, as the app finds
+The first sign-in creates a `MyAppSpot` folder in your Drive with `MyAppSpot - Settings`. `MyAppSpot - Finance`
+and `MyAppSpot - Fit` are added the first time you open each app. You can rename or move them, as the app finds
 them by a hidden mark, but do not rename their tabs or columns (see [Editing the spreadsheets](#editing-the-spreadsheets)). Google sign-ins last about an hour; after that
 the app asks you to reconnect.
 
-**If you used it when there was one `ExpenSpot` spreadsheet:** that file becomes `MaxiSpot - Finance` the next time
+**If you used it when there was one `ExpenSpot` spreadsheet:** that file becomes `MyAppSpot - Finance` the next time
 you open FinanceSpot, with its data as it was. If you had moved or renamed it, it stays that way. The first time you
-open FitSpot, its tabs are copied to `MaxiSpot - Fit` and compared. The old ones stay in the first file as a
-backup and are not used any more; delete them when you have checked the new ones. Close MaxiSpot on all your
+open FitSpot, its tabs are copied to `MyAppSpot - Fit` and compared. The old ones stay in the first file as a
+backup and are not used any more; delete them when you have checked the new ones. Close MyAppSpot on all your
 devices first, because one that still has the old version would go on saving to the old tabs.
 
 ### 4. Create the relay (optional)
@@ -457,8 +457,8 @@ npm run banks:update  # refresh the list of banks
 
 ### Testing with your own data
 
-In Google Sheets, open `MaxiSpot - Finance`, choose *File → Download → Microsoft Excel (.xlsx)* and
-save it with that name in the project folder (git ignores it). Do the same with `MaxiSpot - Fit`; one
+In Google Sheets, open `MyAppSpot - Finance`, choose *File → Download → Microsoft Excel (.xlsx)* and
+save it with that name in the project folder (git ignores it). Do the same with `MyAppSpot - Fit`; one
 of them is enough to start. `npm run dev:sheet` then runs the app on those copies. Google sign-in is
 off in this mode, so your real spreadsheets are never touched; edits stay in memory and are gone on
 reload. Download the files again to get newer data.

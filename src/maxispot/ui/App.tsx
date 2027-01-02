@@ -77,7 +77,7 @@ const Shell = ({ frame, current, nav, actions, sheetUrl, children }: { frame: Fr
     <AppShell
       brand={
         <AppSwitcher
-          suite="MaxiSpot"
+          suite="MyAppSpot"
           label={t.shell.otherApps}
           apps={frame.apps}
           current={current.id}
@@ -144,7 +144,7 @@ const FitSync = () => {
   return null;
 };
 
-/** MaxiSpot's own pages, or the pages of the app the address belongs to. */
+/** MyAppSpot's own pages, or the pages of the app the address belongs to. */
 export const App = ({ sampleData, sheetFile }: { sampleData: boolean; sheetFile?: SheetFileStores }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -168,7 +168,7 @@ export const App = ({ sampleData, sheetFile }: { sampleData: boolean; sheetFile?
     if (pathname === HOME_PATH)
       return (
         <AppLauncher
-          suite="MaxiSpot"
+          suite="MyAppSpot"
           apps={apps}
           onChoose={(chosen) => navigate(chosen.path)}
           footer={

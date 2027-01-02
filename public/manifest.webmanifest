@@ -1,6 +1,6 @@
 {
-  "name": "MaxiSpot",
-  "short_name": "MaxiSpot",
+  "name": "MyAppSpot",
+  "short_name": "MyAppSpot",
   "description": "Personal apps that keep your data in your own Google Drive.",
   "start_url": "./",
   "scope": "./",

@@ -8,7 +8,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { EnableBankingSimulator } from './src/financespot/adapters/enablebanking/simulator';
 
 /** What `npm run dev:sheet` reads. A tab in more than one comes from the last: the first file has old copies of FitSpot's. */
-const EXPORTS = ['MaxiSpot - Finance.xlsx', 'MaxiSpot - Fit.xlsx'];
+const EXPORTS = ['MyAppSpot - Finance.xlsx', 'MyAppSpot - Fit.xlsx'];
 
 /** `npm run dev:sheet`: serves the tabs of the exported spreadsheets, re-read on every page load. */
 const sheetFile = (): Plugin => {
@@ -86,7 +86,7 @@ const offlineApp = (): Plugin => ({
   },
 });
 
-// Served at https://victhorlopez.github.io/MaxiSpot/ in production.
+// Served at https://myappspot.github.io/MaxiSpot/ in production.
 export default defineConfig(({ command, mode }) => {
   // No VITE_ prefix: the key stays in the dev server and is never bundled.
   const geminiKey = loadEnv(mode, process.cwd(), '').GEMINI_API_KEY;

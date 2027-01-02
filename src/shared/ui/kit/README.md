@@ -1,6 +1,6 @@
 # UI kit
 
-The whole look of MaxiSpot lives in this folder. Pages say what to show; the kit decides how it looks.
+The whole look of MyAppSpot lives in this folder. Pages say what to show; the kit decides how it looks.
 
 - `theme.css` – every design value: colours (light and dark), chart colours, font, corners and shadows, as `--ui-*` variables.
 - `kit.css` – connects Tailwind and shadcn to those values. Tailwind only scans this folder.

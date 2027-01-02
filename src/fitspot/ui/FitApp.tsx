@@ -1,4 +1,4 @@
-// What FitSpot adds to MaxiSpot: its menu and its pages.
+// What FitSpot adds to MyAppSpot: its menu and its pages.
 import { NavItem } from '@kit';
 import { Navigate, NavLink, Route } from 'react-router';
 import { DietPage } from './DietPage';

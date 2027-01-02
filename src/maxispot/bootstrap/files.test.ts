@@ -31,7 +31,7 @@ const addOldFile = (more: Parameters<FakeGoogle['add']>[0] = {}) => {
 const settled = () => vi.waitFor(() => expect(google.files.find((f) => f.appProperties.expenspot)?.appProperties.maxispot).toBe('finance'));
 /** Google gives rows back without the empty cells at their end. */
 const asRead = (rows: Cell[][]) => rows.map((row) => row.slice(0, row.reduce((n: number, c, i) => (c === '' ? n : i + 1), 0)));
-const folder = () => google.named('MaxiSpot');
+const folder = () => google.named('MyAppSpot');
 
 beforeEach(() => {
   google = new FakeGoogle();
@@ -45,7 +45,7 @@ describe('a new user', () => {
     const session = signIn();
     await Promise.all([openSettingsFile(session), openFinanceFile(session), openFitFile(session)]);
     await settled();
-    expect(google.files.map((f) => f.name).sort()).toEqual(['MaxiSpot', FINANCE_FILE.title, FIT_FILE.title, SETTINGS_FILE.title]);
+    expect(google.files.map((f) => f.name).sort()).toEqual(['MyAppSpot', FINANCE_FILE.title, FIT_FILE.title, SETTINGS_FILE.title]);
     for (const { title, tabs } of [FINANCE_FILE, FIT_FILE, SETTINGS_FILE]) {
       expect(google.named(title).parents).toEqual([folder().id]);
       expect(google.named(title).tabs.map((t) => t.title)).toEqual([...tabs]);
@@ -207,7 +207,7 @@ describe('the files', () => {
     google.named(FIT_FILE.title).name = 'Sport';
     vi.stubGlobal('localStorage', fakeStorage());
     await openFitFile(signIn());
-    expect(google.files.map((f) => f.name).sort()).toEqual(['MaxiSpot', 'Sport']);
+    expect(google.files.map((f) => f.name).sort()).toEqual(['MyAppSpot', 'Sport']);
   });
 
   it('are made again after they were deleted', async () => {
@@ -221,7 +221,7 @@ describe('the files', () => {
     await openFitFile(signIn());
     google.files.length = 0; // someone else's Drive
     await openFitFile(signIn('other@example.com'));
-    expect(google.files.map((f) => f.name).sort()).toEqual(['MaxiSpot', FIT_FILE.title]);
+    expect(google.files.map((f) => f.name).sort()).toEqual(['MyAppSpot', FIT_FILE.title]);
   });
 });
 

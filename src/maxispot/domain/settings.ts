@@ -1,4 +1,4 @@
-// What the user chose for MaxiSpot as a whole. Pure.
+// What the user chose for MyAppSpot as a whole. Pure.
 import { isLanguage, type Language } from '../../shared/ui/i18n/i18n';
 import { APPS, type AppId, type SpotApp } from './apps';
 

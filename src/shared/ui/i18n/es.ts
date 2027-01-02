@@ -66,7 +66,7 @@ export const es: SharedMessages = {
     googleProfile: 'No se ha podido leer tu perfil de Google ({status}).',
     googleApi: 'Error {status} de la API de Google: {reason}',
     appsScriptApi: 'Error {status} de la API de Apps Script: {reason}',
-    fileNewer: 'Esta hoja se guardó con una versión más nueva de MaxiSpot. Vuelve a cargar esta página para obtenerla. Hasta entonces no se guarda nada en ella.',
+    fileNewer: 'Esta hoja se guardó con una versión más nueva de MyAppSpot. Vuelve a cargar esta página para obtenerla. Hasta entonces no se guarda nada en ella.',
     moveIncomplete: 'Tus datos no han llegado completos a la hoja nueva y aún no se usa. No se ha borrado nada: inténtalo de nuevo.',
   },
 };

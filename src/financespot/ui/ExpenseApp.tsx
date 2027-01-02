@@ -1,4 +1,4 @@
-// What FinanceSpot adds to MaxiSpot: its menu, its button below the menu and its pages.
+// What FinanceSpot adds to MyAppSpot: its menu, its button below the menu and its pages.
 import { Button, Icon, NavItem } from '@kit';
 import { NavLink, Route, useLocation } from 'react-router';
 import { AccountsPage } from './accounts/AccountsPage';
