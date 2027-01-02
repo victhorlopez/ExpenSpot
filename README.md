@@ -121,12 +121,12 @@ receipt scanning, and can wait.
 
 ### 1. Fork and turn on GitHub Pages
 
-1. Fork this repository and keep the name `MaxiSpot`. With another name, change `/MaxiSpot/` in
-   `base` in `vite.config.ts` to match, including upper and lower case.
+1. Fork this repository and name it `<your-user>.github.io`. With another name, set `base` in
+   `vite.config.ts` to `/<name>/`, including upper and lower case, and add it to the addresses below.
 2. In your fork, *Settings → Pages → Source*: choose **GitHub Actions**.
 3. Open the *Actions* tab and enable workflows, which GitHub turns off in new forks.
 
-Your app will be at `https://<your-user>.github.io/MaxiSpot/`.
+Your app will be at `https://<your-user>.github.io/`.
 
 ### 2. Google sign-in
 
@@ -286,7 +286,7 @@ To set it up:
 
 2. Register at <https://enablebanking.com> and add a *production* application. Choose to provide
    your own key and upload `enablebanking-public.crt`, never the `.pem`. The redirect URL is
-   your app's address, `https://<your-user>.github.io/MaxiSpot/`, exactly like that, with the final `/`.
+   your app's address, `https://<your-user>.github.io/`, exactly like that, with the final `/`.
 3. Activate it by linking your own bank accounts there ("restricted mode"). It then works for
    those accounts only. Check their terms for the current conditions of personal use.
 4. In the relay's *Script properties*, add the application id as `ENABLE_BANKING_APP_ID` and the
@@ -449,7 +449,7 @@ all three.
 npm run dev           # sample data, or your own after signing in
 npm run dev:sheet     # downloaded copies of your spreadsheets
 npm test
-npm run build         # output in dist/, served at /MaxiSpot/
+npm run build         # output in dist/, served at /
 npm run relay:create  # make the relay, the first time
 npm run relay:deploy  # update the live relay
 npm run banks:update  # refresh the list of banks

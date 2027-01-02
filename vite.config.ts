@@ -86,13 +86,13 @@ const offlineApp = (): Plugin => ({
   },
 });
 
-// Served at https://myappspot.github.io/MaxiSpot/ in production.
+// Served at https://myappspot.github.io/ in production.
 export default defineConfig(({ command, mode }) => {
   // No VITE_ prefix: the key stays in the dev server and is never bundled.
   const geminiKey = loadEnv(mode, process.cwd(), '').GEMINI_API_KEY;
   const localSheet = command === 'serve' && mode === 'sheet';
   return {
-    base: command === 'build' ? '/MaxiSpot/' : '/',
+    base: '/',
     plugins: [react(), tailwindcss(), localSheet && sheetFile(), enableBankingSimulator(), offlineApp()],
     resolve: {
       // The UI kit is the only place that uses Tailwind/shadcn; see src/shared/ui/kit/README.md.
